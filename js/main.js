@@ -21,10 +21,28 @@ async function init() {
   initDataStreams();
   initEffects();
 
-  // Phase 3: Initialize UI (staggered fade-in handled internally)
+  // Phase 3: Initialize UI
   initHUD();
   initSearch();
   initCursor();
+
+  // Staggered reveal of UI panels with motion blur
+  const panels = document.querySelectorAll('.hud-panel');
+  if (typeof gsap !== 'undefined') {
+    gsap.fromTo(panels,
+      { opacity: 0, filter: 'blur(10px)', y: 20 },
+      {
+        opacity: 1,
+        filter: 'blur(0px)',
+        y: 0,
+        duration: 0.8,
+        stagger: 0.3,
+        ease: 'power2.out',
+      }
+    );
+  } else {
+    panels.forEach(p => p.style.opacity = 1);
+  }
 
   // Phase 4: Start idle detection
   initIdle();

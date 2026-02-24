@@ -1,1 +1,38 @@
-/* boot.css — Boot sequence overlay styles */
+/* boot.css — Cinematic boot sequence */
+
+#boot-screen {
+  background: #000;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: all;
+}
+
+#boot-terminal {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 14px;
+  color: var(--neon-cyan);
+  max-width: 600px;
+  width: 80%;
+  line-height: 1.6;
+  text-shadow: 0 0 5px rgba(0, 240, 255, 0.5);
+  white-space: pre-wrap;
+}
+
+.boot-line {
+  opacity: 0;
+}
+
+@keyframes bootFlicker {
+  0% { opacity: 1; }
+  5% { opacity: 0.1; }
+  10% { opacity: 0.9; }
+  15% { opacity: 0.3; }
+  20% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+#boot-screen.flickering {
+  animation: bootFlicker 0.3s linear;
+}
