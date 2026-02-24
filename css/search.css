@@ -1,1 +1,86 @@
-/* search.css — Holographic search console styles */
+/* search.css — Holographic search console */
+
+#search-console {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 20px 28px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  min-width: 500px;
+  max-width: 600px;
+  opacity: 0;
+  backdrop-filter: blur(6px);
+}
+
+.search-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+}
+
+.prompt-symbol {
+  color: var(--neon-cyan);
+  font-weight: bold;
+  text-shadow: 0 0 8px var(--neon-cyan);
+}
+
+#search-input {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 18px;
+  letter-spacing: 1px;
+  caret-color: transparent;
+}
+
+#search-input::placeholder {
+  color: transparent;
+}
+
+.cursor-blink {
+  color: var(--neon-cyan);
+  font-weight: bold;
+  animation: caretBlink 1s step-end infinite, caretGlitch 4s ease-in-out infinite;
+  text-shadow: 0 0 8px var(--neon-cyan);
+}
+
+@keyframes caretBlink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+@keyframes caretGlitch {
+  0%, 90%, 100% { transform: translateX(0); }
+  92% { transform: translateX(3px); }
+  94% { transform: translateX(-2px); }
+  96% { transform: translateX(1px); }
+}
+
+#search-input:not(:placeholder-shown) + .cursor-blink {
+  display: none;
+}
+
+#search-console:hover {
+  border-color: rgba(0, 240, 255, 0.5);
+}
+
+#search-console:hover .search-prompt {
+  animation: rgbSplit 0.15s ease-out;
+}
+
+.char-glitch {
+  display: inline;
+  animation: charCorrupt 0.1s linear;
+}
+
+@keyframes charCorrupt {
+  0% { opacity: 0; filter: blur(2px); transform: translateY(-2px); }
+  50% { opacity: 0.5; filter: blur(1px); color: var(--neon-magenta); }
+  100% { opacity: 1; filter: blur(0); }
+}
