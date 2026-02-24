@@ -1,1 +1,114 @@
-/* hud.css — HUD panel and metric bar styles */
+/* hud.css — System Status HUD */
+
+#system-hud {
+  position: fixed;
+  top: 24px;
+  left: 24px;
+  padding: var(--hud-padding);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  min-width: 200px;
+  opacity: 0;
+  backdrop-filter: blur(4px);
+}
+
+.hud-border {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+}
+
+.corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: var(--neon-cyan);
+  border-style: solid;
+  border-width: 0;
+}
+
+.corner.tl { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+.corner.tr { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; }
+.corner.bl { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; }
+.corner.br { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+
+.corner {
+  animation: cornerPulse 3s ease-in-out infinite alternate;
+}
+
+@keyframes cornerPulse {
+  0% { opacity: 0.5; border-color: var(--neon-cyan); }
+  100% { opacity: 1; border-color: var(--neon-magenta); }
+}
+
+.hud-header {
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--neon-cyan);
+  margin-bottom: 12px;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+#hud-time {
+  font-size: 32px;
+  font-weight: 400;
+  color: var(--text-primary);
+  letter-spacing: 4px;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+}
+
+#hud-date {
+  font-size: 12px;
+  color: var(--text-dim);
+  letter-spacing: 2px;
+  margin-top: 4px;
+  margin-bottom: 16px;
+}
+
+.hud-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metric {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.metric-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--text-dim);
+  width: 30px;
+}
+
+.metric-bar {
+  flex: 1;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.metric-fill {
+  height: 100%;
+  background: var(--neon-cyan);
+  border-radius: 2px;
+  width: 0%;
+  box-shadow: 0 0 6px var(--neon-cyan);
+  transition: width 1s ease;
+}
+
+@keyframes hudFlicker {
+  0%, 97%, 100% { opacity: 1; }
+  98% { opacity: 0.7; }
+  99% { opacity: 0.9; }
+}
+
+#system-hud.active {
+  animation: hudFlicker 4s infinite;
+}
