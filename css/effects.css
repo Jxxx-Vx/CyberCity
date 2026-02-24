@@ -1,1 +1,98 @@
-/* effects.css — Grain, scanline, and visual effect styles */
+/* === Grain overlay === */
+#grain-overlay {
+  background-image: url('../assets/textures/noise.png');
+  background-repeat: repeat;
+  background-size: 200px 200px;
+  opacity: 0.04;
+  animation: grainShift 0.5s steps(4) infinite;
+}
+
+@keyframes grainShift {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-2px, 2px); }
+  50% { transform: translate(2px, -2px); }
+  75% { transform: translate(-2px, -2px); }
+  100% { transform: translate(2px, 2px); }
+}
+
+/* === Scanlines === */
+#scanline-overlay {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.05) 2px,
+    rgba(0, 0, 0, 0.05) 4px
+  );
+  opacity: 1;
+}
+
+/* === Volumetric Fog === */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(120px);
+  opacity: 0.15;
+  pointer-events: none;
+  z-index: 0;
+}
+
+body::before {
+  width: 60vw;
+  height: 40vh;
+  background: radial-gradient(ellipse, rgba(26, 10, 46, 0.8), transparent 70%);
+  top: 10%;
+  left: -10%;
+  animation: fogDrift1 20s ease-in-out infinite alternate;
+}
+
+body::after {
+  width: 50vw;
+  height: 35vh;
+  background: radial-gradient(ellipse, rgba(0, 30, 60, 0.6), transparent 70%);
+  bottom: 20%;
+  right: -10%;
+  animation: fogDrift2 25s ease-in-out infinite alternate;
+}
+
+@keyframes fogDrift1 {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(10vw, 5vh) scale(1.2); }
+}
+
+@keyframes fogDrift2 {
+  0% { transform: translate(0, 0) scale(1.1); }
+  100% { transform: translate(-8vw, -4vh) scale(0.9); }
+}
+
+/* === Bloom / Glow utility === */
+.neon-glow {
+  text-shadow:
+    0 0 7px currentColor,
+    0 0 10px currentColor,
+    0 0 21px currentColor,
+    0 0 42px var(--neon-cyan),
+    0 0 82px var(--neon-cyan);
+}
+
+/* === RGB Split (chromatic aberration on hover) === */
+.rgb-split:hover {
+  animation: rgbSplit 0.15s ease-out;
+}
+
+@keyframes rgbSplit {
+  0% {
+    text-shadow: -2px 0 #ff0000, 2px 0 #00ffff;
+    filter: blur(0.5px);
+  }
+  50% {
+    text-shadow: 2px 0 #ff0000, -2px 0 #00ffff;
+    filter: blur(0px);
+  }
+  100% {
+    text-shadow: none;
+    filter: blur(0px);
+  }
+}
