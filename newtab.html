@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeoTab</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/boot.css">
+  <link rel="stylesheet" href="css/hud.css">
+  <link rel="stylesheet" href="css/search.css">
+  <link rel="stylesheet" href="css/cursor.css">
+  <link rel="stylesheet" href="css/effects.css">
+</head>
+<body>
+  <!-- Boot Sequence Overlay -->
+  <div id="boot-screen" class="layer">
+    <div id="boot-terminal"></div>
+  </div>
+
+  <!-- Layer 1: Night Sky (CSS gradient background on body) -->
+
+  <!-- Layer 2-5: Canvas layers -->
+  <canvas id="city-canvas" class="layer"></canvas>
+  <canvas id="rain-canvas" class="layer"></canvas>
+  <canvas id="datastream-canvas" class="layer"></canvas>
+
+  <!-- Layer 6: Grain Overlay -->
+  <div id="grain-overlay" class="layer"></div>
+
+  <!-- Layer 7: Scanlines -->
+  <div id="scanline-overlay" class="layer"></div>
+
+  <!-- Layer 8: HUD / UI -->
+  <div id="hud-layer" class="layer">
+    <!-- System Status HUD -->
+    <div id="system-hud" class="hud-panel">
+      <div class="hud-border">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+      </div>
+      <div class="hud-header">SYSTEM STATUS</div>
+      <div id="hud-time" class="hud-value"></div>
+      <div id="hud-date" class="hud-value"></div>
+      <div class="hud-metrics">
+        <div class="metric">
+          <span class="metric-label">CPU</span>
+          <div class="metric-bar"><div class="metric-fill" id="cpu-bar"></div></div>
+        </div>
+        <div class="metric">
+          <span class="metric-label">MEM</span>
+          <div class="metric-bar"><div class="metric-fill" id="mem-bar"></div></div>
+        </div>
+        <div class="metric">
+          <span class="metric-label">NET</span>
+          <div class="metric-bar"><div class="metric-fill" id="net-bar"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Holographic Search Console -->
+    <div id="search-console" class="hud-panel">
+      <div class="hud-border">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+      </div>
+      <div class="search-prompt">
+        <span class="prompt-symbol">&gt;</span>
+        <input type="text" id="search-input" autocomplete="off" spellcheck="false" placeholder="">
+        <span class="cursor-blink" id="search-caret">_</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layer 9: Custom Cursor -->
+  <div id="custom-cursor" class="layer">
+    <div class="cursor-crosshair"></div>
+    <div class="cursor-trail"></div>
+  </div>
+
+  <!-- GSAP loaded locally (bundled with extension) -->
+  <script src="lib/gsap.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

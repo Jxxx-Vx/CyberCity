@@ -1,0 +1,82 @@
+/* === Color palette (cyberpunk) === */
+:root {
+  /* Base colors */
+  --bg-dark: #0a0a1a;
+  --bg-mid: #1a0a2e;
+  --neon-cyan: #00f0ff;
+  --neon-magenta: #ff00aa;
+  --neon-pink: #ff2d7b;
+  --neon-blue: #0066ff;
+  --neon-purple: #9b30ff;
+  --neon-green: #39ff14;
+  --neon-yellow: #ffe600;
+  --text-primary: #e0e0ff;
+  --text-dim: #6a6a8a;
+  --panel-bg: rgba(10, 10, 30, 0.75);
+  --panel-border: rgba(0, 240, 255, 0.3);
+
+  /* Time-of-day overrides (set by JS) */
+  --sky-top: #0a0a1a;
+  --sky-bottom: #1a0a2e;
+  --accent-hue: 180; /* cyan=180, magenta shift for dawn/dusk */
+
+  /* Sizing */
+  --hud-font-size: 14px;
+  --hud-padding: 16px;
+}
+
+/* === Reset === */
+*, *::before, *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 100%);
+  font-family: 'Share Tech Mono', 'Courier New', monospace;
+  color: var(--text-primary);
+  cursor: none; /* Hide default cursor */
+}
+
+/* === Layer system === */
+.layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Re-enable pointer events on interactive layers */
+#hud-layer {
+  pointer-events: none;
+}
+
+#hud-layer .hud-panel,
+#hud-layer input {
+  pointer-events: auto;
+}
+
+/* Canvas layers */
+#city-canvas { z-index: 1; }
+#rain-canvas { z-index: 2; }
+#datastream-canvas { z-index: 3; }
+#grain-overlay { z-index: 4; }
+#scanline-overlay { z-index: 5; }
+#hud-layer { z-index: 6; }
+#custom-cursor { z-index: 100; }
+#boot-screen { z-index: 200; }
+
+/* === Font loading === */
+@font-face {
+  font-family: 'Share Tech Mono';
+  src: url('../assets/fonts/ShareTechMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
