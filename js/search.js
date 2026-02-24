@@ -21,25 +21,24 @@ export function initSearch() {
     }
   });
 
+  const consoleEl = document.getElementById('search-console');
+
   input.addEventListener('input', () => {
     caret.style.display = input.value ? 'none' : '';
 
-    const console = document.getElementById('search-console');
-    console.style.borderColor = 'rgba(255, 0, 170, 0.5)';
+    consoleEl.style.borderColor = 'rgba(255, 0, 170, 0.5)';
     setTimeout(() => {
-      console.style.borderColor = '';
+      consoleEl.style.borderColor = '';
     }, 80);
   });
 
   input.addEventListener('focus', () => {
     caret.style.display = input.value ? 'none' : '';
-    const console = document.getElementById('search-console');
-    console.style.boxShadow = '0 0 20px rgba(0, 240, 255, 0.1), inset 0 0 20px rgba(0, 240, 255, 0.03)';
+    consoleEl.style.boxShadow = '0 0 20px rgba(0, 240, 255, 0.1), inset 0 0 20px rgba(0, 240, 255, 0.03)';
   });
 
   input.addEventListener('blur', () => {
-    const console = document.getElementById('search-console');
-    console.style.boxShadow = '';
+    consoleEl.style.boxShadow = '';
   });
 }
 
