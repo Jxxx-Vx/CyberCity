@@ -3,7 +3,7 @@
   background-image: url('../assets/textures/noise.png');
   background-repeat: repeat;
   background-size: 200px 200px;
-  opacity: 0.04;
+  opacity: .4;
   animation: grainShift 0.5s steps(4) infinite;
 }
 

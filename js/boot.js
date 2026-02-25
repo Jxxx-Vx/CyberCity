@@ -2,19 +2,19 @@
 
 const BOOT_LINES = [
   { text: '> NEOTAB v1.0.0', delay: 0 },
-  { text: '> INITIALIZING SYSTEM...', delay: 150 },
-  { text: '  [OK] Kernel loaded', delay: 100 },
+  { text: '> INITIALIZING SYSTEM...', delay: 50 },
+  { text: '  [OK] Kernel loaded', delay: 30 },
   { text: '  [OK] Neural interface online', delay: 80 },
-  { text: '  [OK] Holographic display calibrated', delay: 120 },
-  { text: '> LOADING ENVIRONMENT...', delay: 200 },
-  { text: '  [OK] Cityscape rendered', delay: 100 },
-  { text: '  [OK] Atmospheric systems active', delay: 80 },
-  { text: '  [OK] Data streams connected', delay: 90 },
-  { text: '> ESTABLISHING CONNECTION...', delay: 150 },
-  { text: '  [OK] Network uplink: SECURE', delay: 100 },
-  { text: '  [OK] Encryption: AES-512-QUANTUM', delay: 80 },
-  { text: '> SYSTEM READY', delay: 200 },
-  { text: '> WELCOME, OPERATOR_', delay: 100 },
+  { text: '  [OK] Holographic display calibrated', delay: 30 },
+  { text: '> LOADING ENVIRONMENT...', delay: 40 },
+  { text: '  [OK] Cityscape rendered', delay: 10 },
+  { text: '  [OK] Atmospheric systems active', delay: 70 },
+  { text: '  [OK] Data streams connected', delay: 30 },
+  { text: '> ESTABLISHING CONNECTION...', delay: 60 },
+  { text: '  [OK] Network uplink: SECURE', delay: 30 },
+  { text: '  [OK] Encryption: AES-512-QUANTUM', delay: 50 },
+  { text: '> SYSTEM READY', delay: 20 },
+  { text: '> WELCOME, OPERATOR_', delay: 30 },
 ];
 
 export function playBootSequence() {
@@ -27,7 +27,7 @@ export function playBootSequence() {
       return;
     }
 
-    let totalDelay = 300;
+    let totalDelay = 0;
 
     BOOT_LINES.forEach((line) => {
       totalDelay += line.delay;
@@ -45,13 +45,13 @@ export function playBootSequence() {
       }, totalDelay);
     });
 
-    totalDelay += 600;
+    totalDelay += 0;
 
     setTimeout(() => {
       screen.classList.add('flickering');
     }, totalDelay);
 
-    totalDelay += 300;
+    totalDelay += 0;
 
     setTimeout(() => {
       if (typeof gsap !== 'undefined') {

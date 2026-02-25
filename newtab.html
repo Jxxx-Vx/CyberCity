@@ -3,13 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NeoTab</title>
+  <title>New Tab</title>
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/boot.css">
   <link rel="stylesheet" href="css/hud.css">
   <link rel="stylesheet" href="css/search.css">
   <link rel="stylesheet" href="css/cursor.css">
   <link rel="stylesheet" href="css/effects.css">
+  <link rel="stylesheet" href="css/settings.css">
+  <link rel="stylesheet" href="css/stocks.css">
+  <link rel="stylesheet" href="css/todos.css">
+  <link rel="stylesheet" href="css/audio.css">
 </head>
 <body>
   <!-- Boot Sequence Overlay -->
@@ -17,68 +21,139 @@
     <div id="boot-terminal"></div>
   </div>
 
-  <!-- Layer 1: Night Sky (CSS gradient background on body) -->
-
-  <!-- Layer 2-5: Canvas layers -->
+  <!-- Three.js 3D city scene (synthcity skyline + bloom) -->
   <canvas id="city-canvas" class="layer"></canvas>
-  <canvas id="rain-canvas" class="layer"></canvas>
-  <canvas id="datastream-canvas" class="layer"></canvas>
 
-  <!-- Layer 6: Grain Overlay -->
+  <!-- Grain Overlay -->
   <div id="grain-overlay" class="layer"></div>
-
-  <!-- Layer 7: Scanlines -->
+  <!-- Scanlines -->
   <div id="scanline-overlay" class="layer"></div>
 
-  <!-- Layer 8: HUD / UI -->
+  <!-- HUD / UI -->
   <div id="hud-layer" class="layer">
-    <!-- System Status HUD -->
-    <div id="system-hud" class="hud-panel">
-      <div class="hud-border">
-        <div class="corner tl"></div>
-        <div class="corner tr"></div>
-        <div class="corner bl"></div>
-        <div class="corner br"></div>
+
+    <!-- Center column: clock, search, bookmarks -->
+    <div id="hud-center">
+      <!-- Command result floating container (above center) -->
+      <div id="cmd-result-container"></div>
+      <!-- Greeting -->
+      <div id="hud-greeting" class="hud-panel">GOOD EVENING, OPERATOR</div>
+      <!-- Clock -->
+      <div id="hud-time" class="hud-panel">00:00:00</div>
+      <!-- Timer progress bar (hidden until timer active) -->
+      <div id="timer-progress"><div class="timer-progress-fill"></div></div>
+      <!-- Date -->
+      <div id="hud-date" class="hud-panel">LOADING DATE...</div>
+
+      <!-- Search Console -->
+      <div id="search-console" class="hud-panel hud-box">
+        <div class="search-prompt">
+          <span class="prompt-symbol">&gt;</span>
+          <span class="cursor-blink" id="search-caret">_</span>
+          <input type="text" id="search-input" autocomplete="off" spellcheck="false" placeholder="">
+        </div>
+        <div id="search-suggestions" class="suggestions-list"></div>
       </div>
-      <div class="hud-header">SYSTEM STATUS</div>
-      <div id="hud-time" class="hud-value"></div>
-      <div id="hud-date" class="hud-value"></div>
-      <div class="hud-metrics">
-        <div class="metric">
-          <span class="metric-label">CPU</span>
-          <div class="metric-bar"><div class="metric-fill" id="cpu-bar"></div></div>
-        </div>
-        <div class="metric">
-          <span class="metric-label">MEM</span>
-          <div class="metric-bar"><div class="metric-fill" id="mem-bar"></div></div>
-        </div>
-        <div class="metric">
-          <span class="metric-label">NET</span>
-          <div class="metric-bar"><div class="metric-fill" id="net-bar"></div></div>
-        </div>
+
+      <!-- Top Sites shortcuts -->
+      <div id="hud-bookmarks" class="hud-panel hud-box"></div>
+    </div>
+
+    <!-- Right-side status panel -->
+    <div id="hud-status" class="hud-panel hud-box">
+      <div class="status-row">
+        <span class="status-label">WX</span>
+        <span class="status-value" id="hud-weather">-- WEATHER</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">BAT</span>
+        <span class="status-value" id="hud-battery">---%</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">NET</span>
+        <span class="status-value" id="hud-network">ONLINE</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">FPS</span>
+        <span class="status-value" id="hud-fps">--</span>
+      </div>
+      <div class="status-separator"></div>
+      <div class="metric">
+        <span class="metric-label">CPU</span>
+        <div class="metric-bar"><div class="metric-fill" id="cpu-bar"></div></div>
+      </div>
+      <div class="metric">
+        <span class="metric-label">MEM</span>
+        <div class="metric-bar"><div class="metric-fill" id="mem-bar"></div></div>
+      </div>
+      <div class="metric">
+        <span class="metric-label">NET</span>
+        <div class="metric-bar"><div class="metric-fill" id="net-bar"></div></div>
       </div>
     </div>
 
-    <!-- Holographic Search Console -->
-    <div id="search-console" class="hud-panel">
-      <div class="hud-border">
-        <div class="corner tl"></div>
-        <div class="corner tr"></div>
-        <div class="corner bl"></div>
-        <div class="corner br"></div>
+    <!-- Stock tickers -->
+    <div id="hud-stocks" class="hud-panel hud-box">
+      <div class="stock-card" id="stock-spy">
+        <div class="stock-header">
+          <span class="stock-symbol">SPY</span>
+          <span class="stock-change" id="spy-change">--</span>
+        </div>
+        <div class="stock-price" id="spy-price">--</div>
+        <canvas class="stock-spark" id="spy-spark" width="180" height="40"></canvas>
       </div>
-      <div class="search-prompt">
-        <span class="prompt-symbol">&gt;</span>
-        <input type="text" id="search-input" autocomplete="off" spellcheck="false" placeholder="">
-        <span class="cursor-blink" id="search-caret">_</span>
+      <div class="stock-separator"></div>
+      <div class="stock-card" id="stock-gold">
+        <div class="stock-header">
+          <span class="stock-symbol">GOLD</span>
+          <span class="stock-change" id="gold-change">--</span>
+        </div>
+        <div class="stock-price" id="gold-price">--</div>
+        <canvas class="stock-spark" id="gold-spark" width="180" height="40"></canvas>
+      </div>
+      <div class="stock-separator"></div>
+      <div class="stock-card" id="stock-btc">
+        <div class="stock-header">
+          <span class="stock-symbol">BTC</span>
+          <span class="stock-change" id="btc-change">--</span>
+        </div>
+        <div class="stock-price" id="btc-price">--</div>
+        <canvas class="stock-spark" id="btc-spark" width="180" height="40"></canvas>
       </div>
     </div>
+
+    <!-- Mission Log (Todos) -->
+    <div id="hud-todos" class="hud-panel hud-box">
+      <div id="todo-timer"></div>
+      <div class="todo-title">Mission Log</div>
+      <div id="todo-list"></div>
+      <div class="todo-footer">
+        <span id="todo-count">0 ACTIVE</span>
+        <button id="todo-clear">CLEAR DONE</button>
+      </div>
+    </div>
+
+    <!-- Audio visualizer toggle -->
+    <button id="audio-toggle" class="hud-panel" aria-label="Toggle audio visualizer">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+    </button>
+
+    <!-- Settings gear + expandable panel -->
+    <div id="settings-wrapper" class="hud-panel">
+      <button id="settings-toggle" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94a7.07 7.07 0 0 0 .06-.94c0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.04 7.04 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.37 1.03.7 1.62.94l.36 2.54c.05.24.26.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.57 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+      </button>
+      <div id="settings-panel">
+        <div class="settings-title">Visual Config</div>
+        <div id="settings-sliders"></div>
+      </div>
+    </div>
+
   </div>
 
-  <!-- Layer 9: Custom Cursor -->
+  <!-- Custom Cursor -->
   <div id="custom-cursor" class="layer">
     <div class="cursor-crosshair"></div>
-    <div class="cursor-trail"></div>
   </div>
 
   <!-- GSAP loaded locally (bundled with extension) -->

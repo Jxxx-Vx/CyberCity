@@ -1,17 +1,14 @@
 /* search.css — Holographic search console */
 
 #search-console {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  padding: 20px 28px;
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  padding: 14px 20px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  min-width: 500px;
-  max-width: 600px;
-  opacity: 0;
   backdrop-filter: blur(6px);
+  overflow: visible;
 }
 
 .search-prompt {
@@ -62,16 +59,12 @@
   96% { transform: translateX(1px); }
 }
 
-#search-input:not(:placeholder-shown) + .cursor-blink {
+.search-prompt:has(#search-input:not(:placeholder-shown)) .cursor-blink {
   display: none;
 }
 
 #search-console:hover {
   border-color: rgba(0, 240, 255, 0.5);
-}
-
-#search-console:hover .search-prompt {
-  animation: rgbSplit 0.15s ease-out;
 }
 
 .char-glitch {
@@ -83,4 +76,137 @@
   0% { opacity: 0; filter: blur(2px); transform: translateY(-2px); }
   50% { opacity: 0.5; filter: blur(1px); color: var(--neon-magenta); }
   100% { opacity: 1; filter: blur(0); }
+}
+
+/* === Autocomplete Suggestions (Google-style) === */
+.suggestions-list {
+  display: none;
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: 100%;
+  max-height: 320px;
+  overflow-y: auto;
+  background: rgba(10, 10, 30, 0.95);
+  border: 1px solid var(--panel-border);
+  border-top: 1px solid rgba(0, 240, 255, 0.1);
+  backdrop-filter: blur(10px);
+  z-index: 10;
+  padding: 4px 0;
+}
+
+.suggestions-list::-webkit-scrollbar {
+  width: 4px;
+}
+.suggestions-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.suggestions-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.25);
+  border-radius: 2px;
+}
+.suggestions-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 240, 255, 0.45);
+}
+
+/* Thin separator between search box and dropdown */
+.suggestions-list::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: rgba(0, 240, 255, 0.12);
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 14px;
+  color: var(--text-primary);
+  letter-spacing: 0.5px;
+  cursor: none;
+  transition: background 0.1s;
+}
+
+.suggestion-item:hover,
+.suggestion-item.selected {
+  background: rgba(0, 240, 255, 0.06);
+}
+
+/* SVG icon container */
+.suggestion-icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.suggestion-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: var(--text-dim);
+}
+
+.suggestion-item:hover .suggestion-icon svg,
+.suggestion-item.selected .suggestion-icon svg {
+  fill: rgba(0, 240, 255, 0.6);
+}
+
+/* Main text + URL stacked */
+.suggestion-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.suggestion-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggestion-url {
+  font-size: 11px;
+  color: var(--text-dim);
+  opacity: 0.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Fill-arrow button (puts suggestion text into search input) */
+.suggestion-fill {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.suggestion-item:hover .suggestion-fill,
+.suggestion-item.selected .suggestion-fill {
+  opacity: 1;
+}
+
+.suggestion-fill svg {
+  width: 14px;
+  height: 14px;
+  fill: var(--text-dim);
+  transform: rotate(-45deg);
+}
+
+.suggestion-fill:hover svg {
+  fill: var(--neon-cyan);
 }

@@ -4,6 +4,7 @@ export function initCursor() {
   const cursorContainer = document.getElementById('custom-cursor');
   const crosshair = cursorContainer.querySelector('.cursor-crosshair');
 
+  // Center dot
   const dot = document.createElement('div');
   dot.className = 'cursor-dot';
   crosshair.appendChild(dot);
@@ -39,9 +40,9 @@ export function initCursor() {
 
     if (typeof gsap !== 'undefined') {
       gsap.to(ripple, {
-        scale: 2.5,
+        scale: 3,
         opacity: 0,
-        duration: 0.5,
+        duration: 0.6,
         ease: 'power2.out',
         onComplete: () => ripple.remove(),
       });

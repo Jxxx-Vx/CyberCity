@@ -63,9 +63,7 @@ html, body {
 }
 
 /* Canvas layers */
-#city-canvas { z-index: 1; }
-#rain-canvas { z-index: 2; }
-#datastream-canvas { z-index: 3; }
+#city-canvas { z-index: 1; pointer-events: auto; }
 #grain-overlay { z-index: 4; }
 #scanline-overlay { z-index: 5; }
 #hud-layer { z-index: 6; }

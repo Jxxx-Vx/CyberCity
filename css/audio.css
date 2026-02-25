@@ -1,0 +1,50 @@
+/* audio.css — Audio visualizer toggle button */
+
+#audio-toggle {
+  position: fixed;
+  top: 20px;
+  right: 300px;
+  z-index: 10;
+  width: 32px;
+  height: 32px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  opacity: 0; /* GSAP reveal */
+}
+
+#audio-toggle:hover {
+  border-color: rgba(0, 240, 255, 0.6);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.15);
+}
+
+#audio-toggle svg {
+  width: 16px;
+  height: 16px;
+  fill: var(--neon-cyan);
+  filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.4));
+  transition: fill 0.3s, filter 0.3s;
+}
+
+/* Active state — glowing neon pink */
+#audio-toggle.active {
+  border-color: rgba(255, 0, 170, 0.6);
+  box-shadow: 0 0 14px rgba(255, 0, 170, 0.25);
+  animation: audioPulse 1.5s ease-in-out infinite;
+}
+
+#audio-toggle.active svg {
+  fill: var(--neon-magenta);
+  filter: drop-shadow(0 0 6px rgba(255, 0, 170, 0.5));
+}
+
+@keyframes audioPulse {
+  0%, 100% { box-shadow: 0 0 14px rgba(255, 0, 170, 0.25); }
+  50% { box-shadow: 0 0 22px rgba(255, 0, 170, 0.4); }
+}
