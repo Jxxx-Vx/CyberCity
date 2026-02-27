@@ -1,8 +1,33 @@
 // effects.js — grain animation, time-of-day color shifts
 
-import { generateNoiseTexture, getTimeOfDayFactor, lerp } from './utils.js';
+import { getTimeOfDayFactor, lerp } from './utils.js';
 
+// Pre-generated grain textures — cycle through instead of regenerating
+const GRAIN_POOL_SIZE = 4;
+const grainPool = [];
+let grainIndex = 0;
+let grainEl = null;
+
+// Stored interval IDs for pause/resume
 let grainInterval = null;
+let todInterval = null;
+
+function generateNoiseDataUrl(width = 200, height = 200, opacity = 30) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.createImageData(width, height);
+  for (let i = 0; i < imageData.data.length; i += 4) {
+    const value = Math.random() * 255;
+    imageData.data[i] = value;
+    imageData.data[i + 1] = value;
+    imageData.data[i + 2] = value;
+    imageData.data[i + 3] = Math.random() * opacity;
+  }
+  ctx.putImageData(imageData, 0, 0);
+  return canvas.toDataURL();
+}
 
 export function initEffects() {
   initGrain();
@@ -10,16 +35,37 @@ export function initEffects() {
 }
 
 function initGrain() {
-  const grainEl = document.getElementById('grain-overlay');
-  grainEl.style.backgroundImage = `url(${generateNoiseTexture()})`;
-  grainInterval = setInterval(() => {
-    grainEl.style.backgroundImage = `url(${generateNoiseTexture()})`;
-  }, 500);
+  // Pre-generate all grain textures once
+  for (let i = 0; i < GRAIN_POOL_SIZE; i++) {
+    grainPool.push(`url(${generateNoiseDataUrl()})`);
+  }
+
+  grainEl = document.getElementById('grain-overlay');
+  grainEl.style.backgroundImage = grainPool[0];
+
+  grainInterval = setInterval(grainTick, 500);
+}
+
+function grainTick() {
+  grainIndex = (grainIndex + 1) % GRAIN_POOL_SIZE;
+  grainEl.style.backgroundImage = grainPool[grainIndex];
 }
 
 function initTimeOfDay() {
   updateTimeOfDayColors();
-  setInterval(updateTimeOfDayColors, 60000);
+  todInterval = setInterval(updateTimeOfDayColors, 60000);
+}
+
+export function pauseEffects() {
+  clearInterval(grainInterval);
+  clearInterval(todInterval);
+  grainInterval = todInterval = null;
+}
+
+export function resumeEffects() {
+  if (grainInterval) return; // already running
+  grainInterval = setInterval(grainTick, 500);
+  todInterval = setInterval(updateTimeOfDayColors, 60000);
 }
 
 function updateTimeOfDayColors() {

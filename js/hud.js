@@ -4,45 +4,76 @@ import { getRenderedFrames } from './city.js';
 
 const WEATHER_URL = 'https://wttr.in/?format=%t+%C';
 
+// Cached DOM elements (avoid getElementById inside intervals)
+let elTime, elDate, elGreeting, elWeather, elBattery, elNetwork, elFps;
+let metricEls = [];
+
+// Stored interval IDs for pause/resume
+let clockInterval = null;
+let greetingInterval = null;
+let weatherInterval = null;
+let fpsInterval = null;
+let metricsInterval = null;
+
 export function initHUD() {
+  // Cache all frequently-accessed DOM elements once
+  elTime = document.getElementById('hud-time');
+  elDate = document.getElementById('hud-date');
+  elGreeting = document.getElementById('hud-greeting');
+  elWeather = document.getElementById('hud-weather');
+  elBattery = document.getElementById('hud-battery');
+  elNetwork = document.getElementById('hud-network');
+  elFps = document.getElementById('hud-fps');
+  metricEls = ['cpu-bar', 'mem-bar', 'net-bar'].map(id => document.getElementById(id));
+
   updateClock();
-  setInterval(updateClock, 1000);
+  clockInterval = setInterval(updateClock, 1000);
 
   updateGreeting();
-  setInterval(updateGreeting, 60000);
+  greetingInterval = setInterval(updateGreeting, 60000);
 
   animateMetrics();
   fetchWeather();
-  setInterval(fetchWeather, 600000); // refresh weather every 10 min
+  weatherInterval = setInterval(fetchWeather, 600000);
   updateBattery();
   updateNetwork();
-  initFPSCounter();
+
+  fpsInterval = setInterval(() => {
+    elFps.textContent = `${getRenderedFrames()}`;
+  }, 1000);
+
   loadTopSites();
+}
+
+export function pauseHUD() {
+  // Keep clock + FPS running; pause non-essential intervals
+  clearInterval(greetingInterval);
+  clearInterval(weatherInterval);
+  clearInterval(metricsInterval);
+  greetingInterval = weatherInterval = metricsInterval = null;
+}
+
+export function resumeHUD() {
+  if (greetingInterval) return; // already running
+  greetingInterval = setInterval(updateGreeting, 60000);
+  weatherInterval = setInterval(fetchWeather, 600000);
+  metricsInterval = setInterval(metricsTick, 2500);
 }
 
 // ─── FPS Counter ──────────────────────────────────────────────────────────────
 
-function initFPSCounter() {
-  const el = document.getElementById('hud-fps');
-  setInterval(() => {
-    el.textContent = `${getRenderedFrames()}`;
-  }, 1000);
-}
-
 function updateClock() {
-  // Don't overwrite when timer owns the clock
   if (document.body.classList.contains('timer-active')) return;
 
   const now = new Date();
   const time = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const date = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'short', day: '2-digit' });
 
-  document.getElementById('hud-time').textContent = time;
-  document.getElementById('hud-date').textContent = date.toUpperCase();
+  elTime.textContent = time;
+  elDate.textContent = date.toUpperCase();
 }
 
 function updateGreeting() {
-  // Don't overwrite when timer owns the greeting
   if (document.body.classList.contains('timer-active')) return;
 
   const hour = new Date().getHours();
@@ -53,61 +84,57 @@ function updateGreeting() {
   else if (hour < 21) greeting = 'GOOD EVENING, OPERATOR';
   else greeting = 'GOOD NIGHT, OPERATOR';
 
-  document.getElementById('hud-greeting').textContent = greeting;
+  elGreeting.textContent = greeting;
 }
 
 async function fetchWeather() {
-  const el = document.getElementById('hud-weather');
   try {
     const resp = await fetch(WEATHER_URL);
     const text = (await resp.text()).trim();
     if (text && !text.includes('Unknown')) {
-      el.textContent = text.toUpperCase();
+      elWeather.textContent = text.toUpperCase();
     } else {
-      el.textContent = '-- WEATHER';
+      elWeather.textContent = '-- WEATHER';
     }
   } catch {
-    el.textContent = '-- WEATHER';
+    elWeather.textContent = '-- WEATHER';
   }
 }
 
 async function updateBattery() {
-  const el = document.getElementById('hud-battery');
   try {
     const battery = await navigator.getBattery();
     const update = () => {
       const pct = Math.round(battery.level * 100);
       const charging = battery.charging ? ' CHG' : '';
-      el.textContent = `${pct}%${charging}`;
-      // Color shift based on level
+      elBattery.textContent = `${pct}%${charging}`;
       if (pct < 20) {
-        el.style.color = '#ff2d7b';
-        el.style.textShadow = '0 0 6px rgba(255, 45, 123, 0.5)';
+        elBattery.style.color = '#ff2d7b';
+        elBattery.style.textShadow = '0 0 6px rgba(255, 45, 123, 0.5)';
       } else if (pct < 50) {
-        el.style.color = '#ffe600';
-        el.style.textShadow = '0 0 6px rgba(255, 230, 0, 0.3)';
+        elBattery.style.color = '#ffe600';
+        elBattery.style.textShadow = '0 0 6px rgba(255, 230, 0, 0.3)';
       } else {
-        el.style.color = '';
-        el.style.textShadow = '';
+        elBattery.style.color = '';
+        elBattery.style.textShadow = '';
       }
     };
     update();
     battery.addEventListener('levelchange', update);
     battery.addEventListener('chargingchange', update);
   } catch {
-    el.textContent = 'N/A';
+    elBattery.textContent = 'N/A';
   }
 }
 
 function updateNetwork() {
-  const el = document.getElementById('hud-network');
   const update = () => {
     if (navigator.onLine) {
-      el.textContent = 'ONLINE';
-      el.style.color = '';
+      elNetwork.textContent = 'ONLINE';
+      elNetwork.style.color = '';
     } else {
-      el.textContent = 'OFFLINE';
-      el.style.color = '#ff2d7b';
+      elNetwork.textContent = 'OFFLINE';
+      elNetwork.style.color = '#ff2d7b';
     }
   };
   update();
@@ -134,15 +161,13 @@ function loadTopSites() {
   });
 }
 
-function animateMetrics() {
-  const bars = ['cpu-bar', 'mem-bar', 'net-bar'];
-  function tick() {
-    bars.forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.style.width = `${Math.random() * 70 + 15}%`;
-    });
+function metricsTick() {
+  for (const el of metricEls) {
+    if (el) el.style.width = `${Math.random() * 70 + 15}%`;
   }
-  tick();
-  setInterval(tick, 2500);
+}
+
+function animateMetrics() {
+  metricsTick();
+  metricsInterval = setInterval(metricsTick, 2500);
 }

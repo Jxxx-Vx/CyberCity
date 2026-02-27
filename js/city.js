@@ -6,8 +6,10 @@ import { OrbitControls } from '../lib/three/addons/controls/OrbitControls.js';
 import { EffectComposer } from '../lib/three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../lib/three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../lib/three/addons/postprocessing/UnrealBloomPass.js';
+import { updateWeather } from './weather.js';
 
 let renderer, scene, camera, composer, bloomPass, controls;
+let dirLight, ambientLight;
 let clock;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const tmpVecC = new THREE.Vector3();
@@ -20,6 +22,7 @@ const materials = {};
 const spotlights = [];
 const pointLights = [];
 const droneTraffic = [];
+const cityBuildings = [];  // references for apocalypse destruction
 
 // ─── Building / texture configs ──────────────────────────────────────────────
 
@@ -105,6 +108,13 @@ export async function initCity() {
   // Events
   window.addEventListener('resize', onResize);
 
+  // Render one warm-up frame to pre-compile shaders (hidden behind boot screen)
+  composer.render();
+}
+
+export function startRendering() {
+  const canvas = document.getElementById('city-canvas');
+  if (canvas) canvas.style.visibility = 'visible';
   animate();
 }
 
@@ -112,12 +122,12 @@ export async function initCity() {
 
 function setupLighting() {
   // Synthcity night: sun = dim purple, ambient = dark blue
-  const sun = new THREE.DirectionalLight(0x8b79ff, 0.1);
-  sun.position.set(1, 0.5, 0.25);
-  scene.add(sun);
+  dirLight = new THREE.DirectionalLight(0x8b79ff, 0.1);
+  dirLight.position.set(1, 0.5, 0.25);
+  scene.add(dirLight);
 
-  const ambient = new THREE.AmbientLight(0x1b2c80, .5);
-  scene.add(ambient);
+  ambientLight = new THREE.AmbientLight(0x1b2c80, .5);
+  scene.add(ambientLight);
 
   // City glow lights — placed across visible area (camera at 163,525,250 → lookAt -50,0,-50)
   const lightPositions = [
@@ -291,7 +301,9 @@ function placeBuilding(modelName, x, z, scaleY, rotationDeg) {
   mesh.position.set(x, 0, z);
   mesh.scale.set(scaleY, scaleY, scaleY);
   mesh.rotation.y = (rotationDeg * Math.PI) / 180;
+  mesh.userData.isBuilding = true;
   scene.add(mesh);
+  cityBuildings.push(mesh);
 
   // Spotlight beam — higher chance near camera's view center (-50, -50)
   const dxC = x - (-50);
@@ -474,6 +486,7 @@ function updateDroneTraffic(t) {
 let fpsInterval = 1000 / 30;
 let lastFrameTime = 0;
 let renderedFrames = 0;
+let rafId = null;
 
 export function setFpsLimit(fps) {
   fpsInterval = 1000 / fps;
@@ -486,11 +499,11 @@ export function getRenderedFrames() {
 }
 
 function animate(now) {
-  requestAnimationFrame(animate);
+  rafId = requestAnimationFrame(animate);
   if (now - lastFrameTime < fpsInterval) return;
   lastFrameTime = now;
   renderedFrames++;
-  clock.getDelta();
+  const dt = clock.getDelta();
   controls.update();
   updateAmbientLife(clock.elapsedTime);
 
@@ -503,6 +516,7 @@ function animate(now) {
     light.position.z = d.cz + Math.sin(angle) * d.radius;
   }
 
+  updateWeather(dt);
   composer.render();
 }
 
@@ -516,13 +530,119 @@ function onResize() {
 }
 
 export function getSceneRefs() {
-  return { renderer, scene, camera, composer, bloomPass, materials, spotlights, pointLights, controls };
+  return { renderer, scene, camera, composer, bloomPass, materials, spotlights, pointLights, controls, dirLight, ambientLight, cityBuildings };
 }
 
 export function togglePan() {
   if (!controls) return false;
   controls.enabled = !controls.enabled;
   return controls.enabled;
+}
+
+export function pauseCity() {
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = null;
+}
+
+export function resumeCity() {
+  if (!rafId) {
+    clock.getDelta(); // discard elapsed time while paused
+    animate(performance.now());
+  }
+}
+
+// ─── Hover glow mode ──────────────────────────────────────────────────────────
+
+let hoverActive = false;
+const hoverRaycaster = new THREE.Raycaster();
+const hoverMouse = new THREE.Vector2();
+let hoveredMesh = null;
+let hoveredOrigMat = null;
+const HOVER_EMISSIVE_BOOST = 6;
+const HOVER_BLOOM_DIM = 4;
+let preHoverBloom = null;
+
+function onHoverMove(e) {
+  if (!hoverActive) return;
+  hoverMouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  hoverMouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  hoverRaycaster.setFromCamera(hoverMouse, camera);
+
+  const hits = hoverRaycaster.intersectObjects(cityBuildings, true);
+  // Walk up to the building root (direct child of scene with isBuilding)
+  let hitBuilding = null;
+  let hitChild = null;
+  if (hits.length > 0) {
+    hitChild = hits[0].object;
+    let obj = hitChild;
+    while (obj && !obj.userData.isBuilding) obj = obj.parent;
+    hitBuilding = obj;
+  }
+
+  // Same building — nothing to do
+  if (hitBuilding === hoveredMesh) return;
+
+  // Restore previous building
+  if (hoveredMesh && hoveredOrigMat) {
+    hoveredMesh.traverse(child => {
+      if (child.isMesh && child.userData._hoverMat) {
+        child.material = child.userData._origMat;
+        child.userData._hoverMat.dispose();
+        delete child.userData._hoverMat;
+        delete child.userData._origMat;
+      }
+    });
+    hoveredMesh = null;
+    hoveredOrigMat = null;
+  }
+
+  // Highlight new building
+  if (hitBuilding) {
+    hoveredMesh = hitBuilding;
+    hitBuilding.traverse(child => {
+      if (child.isMesh && child.material) {
+        const orig = child.material;
+        const glow = orig.clone();
+        glow.emissiveIntensity = (orig.emissiveIntensity || 0.4) * HOVER_EMISSIVE_BOOST;
+        child.userData._origMat = orig;
+        child.userData._hoverMat = glow;
+        child.material = glow;
+      }
+    });
+    hoveredOrigMat = true;
+  }
+}
+
+export function toggleHoverMode() {
+  hoverActive = !hoverActive;
+  const canvas = document.getElementById('city-canvas');
+  if (hoverActive) {
+    canvas?.addEventListener('mousemove', onHoverMove);
+    // Dim overall bloom
+    preHoverBloom = bloomPass.strength;
+    bloomPass.strength = Math.max(0, preHoverBloom - HOVER_BLOOM_DIM);
+  } else {
+    canvas?.removeEventListener('mousemove', onHoverMove);
+    // Restore bloom
+    if (preHoverBloom !== null) {
+      bloomPass.strength = preHoverBloom;
+      preHoverBloom = null;
+    }
+    // Restore any currently hovered building
+    if (hoveredMesh) {
+      hoveredMesh.traverse(child => {
+        if (child.isMesh && child.userData._hoverMat) {
+          child.material = child.userData._origMat;
+          child.userData._hoverMat.dispose();
+          delete child.userData._hoverMat;
+          delete child.userData._origMat;
+        }
+      });
+      hoveredMesh = null;
+      hoveredOrigMat = null;
+    }
+  }
+  return hoverActive;
 }
 
 function rand(min, max) {

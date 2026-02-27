@@ -13,8 +13,8 @@
 
 /* Gear toggle button */
 #settings-toggle {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   backdrop-filter: blur(8px);
@@ -32,8 +32,8 @@
 }
 
 #settings-toggle svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   fill: var(--neon-cyan);
   filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.4));
   transition: transform 0.4s ease;

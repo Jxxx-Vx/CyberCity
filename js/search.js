@@ -47,14 +47,37 @@ export function initSearch() {
   const caret = document.getElementById('search-caret');
   const consoleEl = document.getElementById('search-console');
   const suggestionsEl = document.getElementById('search-suggestions');
+  const ghostEl = document.getElementById('search-ghost');
 
   if (!input) return;
+
+  // Hidden span for measuring text width (matches input font exactly)
+  const measureSpan = document.createElement('span');
+  measureSpan.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:18px "Share Tech Mono",monospace;letter-spacing:1px;';
+  document.body.appendChild(measureSpan);
+
+  const inputPadding = parseFloat(getComputedStyle(input).paddingLeft) || 0;
+
+  function updateCaretPos() {
+    const pos = input.selectionStart || 0;
+    measureSpan.textContent = input.value.slice(0, pos);
+    caret.style.left = `${input.offsetLeft + inputPadding + measureSpan.getBoundingClientRect().width}px`;
+  }
+
+  input.addEventListener('click', updateCaretPos);
+  input.addEventListener('keyup', updateCaretPos);
+  input.addEventListener('focus', updateCaretPos);
+
+  // Set initial caret position after layout is ready
+  requestAnimationFrame(updateCaretPos);
 
   loadHistory();
 
   // Focus search on any keypress (when not already focused)
   document.addEventListener('keydown', (e) => {
     if (document.activeElement !== input && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      // Don't steal focus from notes scratchpad
+      if (document.activeElement?.id === 'notes-textarea') return;
       input.focus();
     }
   });
@@ -70,6 +93,14 @@ export function initSearch() {
         // If a command suggestion is selected, fill it and wait for args
         const sel = selectedIndex >= 0 ? suggestions[selectedIndex] : null;
         if (sel && sel.type === 'command') {
+          // Complete sub-option — execute directly
+          if (sel.complete) {
+            pushHistory(sel.command);
+            historyIndex = -1;
+            hideSuggestions(suggestionsEl);
+            runCommand(sel.command, input, suggestionsEl);
+            return;
+          }
           // If input is just the command name with no args yet, fill in the command
           const parts = val.split(/\s+/);
           if (parts.length === 1 && sel.command !== parts[0]) {
@@ -110,7 +141,7 @@ export function initSearch() {
         } else {
           input.value = commandHistory[commandHistory.length - 1 - historyIndex];
         }
-        caret.style.display = input.value ? 'none' : '';
+        updateCaretPos();
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
@@ -123,7 +154,13 @@ export function initSearch() {
         const maxIndex = commandHistory.length - 1;
         historyIndex = Math.min(historyIndex + 1, maxIndex);
         input.value = commandHistory[commandHistory.length - 1 - historyIndex];
-        caret.style.display = 'none';
+        updateCaretPos();
+      }
+    } else if (e.key === 'Tab') {
+      if (ghostEl && ghostEl.style.display !== 'none' && ghostEl.dataset.fill) {
+        e.preventDefault();
+        input.value = ghostEl.dataset.fill;
+        input.dispatchEvent(new Event('input'));
       }
     } else if (e.key === 'Escape') {
       hideSuggestions(suggestionsEl);
@@ -133,7 +170,7 @@ export function initSearch() {
 
   // Fetch suggestions on input with debounce
   input.addEventListener('input', () => {
-    caret.style.display = input.value ? 'none' : '';
+    updateCaretPos();
     historyIndex = -1;
 
     // Glitch border flash
@@ -147,17 +184,19 @@ export function initSearch() {
     // Slash command mode — show matching commands only
     if (query.startsWith('/')) {
       isCommandMode = true;
-      suggestions = getCommandSuggestions(query);
+      suggestions = getCommandSuggestions(input.value);
       selectedIndex = -1;
       if (suggestions.length > 0) {
         renderSuggestions(suggestionsEl, input);
       } else {
         hideSuggestions(suggestionsEl);
       }
+      updateGhost(input, ghostEl);
       return;
     }
 
     isCommandMode = false;
+    clearGhost(ghostEl);
     if (query.length < 2) {
       hideSuggestions(suggestionsEl);
       return;
@@ -167,7 +206,6 @@ export function initSearch() {
 
   // Focus styling
   input.addEventListener('focus', () => {
-    caret.style.display = input.value ? 'none' : '';
     consoleEl.style.boxShadow = '0 0 20px rgba(0, 240, 255, 0.1), inset 0 0 20px rgba(0, 240, 255, 0.03)';
   });
 
@@ -327,7 +365,11 @@ function renderSuggestions(suggestionsEl, input) {
 
     row.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      if (item.type === 'command') {
+      if (item.type === 'command' && item.complete) {
+        // Complete sub-option — execute directly
+        hideSuggestions(suggestionsEl);
+        runCommand(item.command, input, suggestionsEl);
+      } else if (item.type === 'command') {
         // Fill command into input for the user to add args
         input.value = item.command + ' ';
         input.dispatchEvent(new Event('input'));
@@ -339,8 +381,11 @@ function renderSuggestions(suggestionsEl, input) {
       }
     });
     row.addEventListener('mouseenter', () => {
+      // Toggle selected class directly instead of full DOM rebuild
+      const prev = suggestionsEl.querySelector('.suggestion-item.selected');
+      if (prev) prev.classList.remove('selected');
+      row.classList.add('selected');
       selectedIndex = i;
-      renderSuggestions(suggestionsEl, input);
     });
     suggestionsEl.appendChild(row);
   });
@@ -352,6 +397,55 @@ function hideSuggestions(suggestionsEl) {
   selectedIndex = -1;
   suggestionsEl.style.display = 'none';
   suggestionsEl.innerHTML = '';
+}
+
+// ─── Ghost inline completion (VSCode-style Tab to complete) ──────────────────
+
+function updateGhost(input, ghostEl) {
+  if (!ghostEl || !isCommandMode || suggestions.length === 0) {
+    clearGhost(ghostEl);
+    return;
+  }
+
+  const typed = input.value;
+  let fill;
+
+  if (suggestions.length === 1) {
+    fill = suggestions[0].command;
+  } else {
+    // Multiple matches — complete to longest common prefix
+    let prefix = suggestions[0].command;
+    for (let i = 1; i < suggestions.length; i++) {
+      const s = suggestions[i].command;
+      while (prefix && !s.toLowerCase().startsWith(prefix.toLowerCase())) {
+        prefix = prefix.slice(0, -1);
+      }
+    }
+    fill = prefix;
+  }
+
+  if (fill && fill.toLowerCase().startsWith(typed.toLowerCase()) && fill.length > typed.length) {
+    const remaining = fill.slice(typed.length);
+    ghostEl.textContent = '';
+    const hidden = document.createElement('span');
+    hidden.className = 'ghost-typed';
+    hidden.textContent = typed;
+    ghostEl.appendChild(hidden);
+    ghostEl.appendChild(document.createTextNode(remaining));
+    ghostEl.dataset.fill = fill;
+    ghostEl.style.left = `${input.offsetLeft + (parseFloat(getComputedStyle(input).paddingLeft) || 0)}px`;
+    ghostEl.style.display = 'block';
+    return;
+  }
+
+  clearGhost(ghostEl);
+}
+
+function clearGhost(ghostEl) {
+  if (!ghostEl) return;
+  ghostEl.textContent = '';
+  ghostEl.dataset.fill = '';
+  ghostEl.style.display = 'none';
 }
 
 // ─── Slash command execution ──────────────────────────────────────────────────

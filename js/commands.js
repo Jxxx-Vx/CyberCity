@@ -3,22 +3,34 @@
 
 import { addTodo } from './todos.js';
 import { toggleVisualizer, isVisualizerActive } from './audio.js';
-import { togglePan } from './city.js';
+import { togglePan, pauseCity, resumeCity, getSceneRefs, toggleHoverMode } from './city.js';
+import { setWeather } from './weather.js';
+import { pauseHUD, resumeHUD } from './hud.js';
+import { pauseEffects, resumeEffects } from './effects.js';
+import { pauseStocks, resumeStocks } from './stocks.js';
+import { pauseCursor, resumeCursor } from './cursor.js';
+import { toggleNotes } from './notes.js';
 
 const SHORTEN_API = 'https://is.gd/create.php?format=simple&url=';
 const QR_API = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&color=0-240-255&bgcolor=10-10-30&data=';
 
 // Registry of all commands
 const COMMANDS = [
-  { name: '/todo',      args: '<text>',  desc: 'Add a task to your mission log' },
-  { name: '/pomodoro',  args: '[min]',   desc: 'Start a focus session (default 25m)' },
-  { name: '/timer',     args: '<min>',   desc: 'Start a countdown timer' },
-  { name: '/qr',        args: '<text>',  desc: 'Generate a QR code' },
-  { name: '/shorten',   args: '<url>',   desc: 'Shorten a URL via is.gd' },
-  { name: '/coinflip',  args: '',        desc: 'Flip a cyber-coin' },
-  { name: '/random',    args: '[max]',   desc: 'Random number (1–max, default 100)' },
-  { name: '/visualizer', args: '',       desc: 'Toggle audio visualizer' },
+  { name: '/coinflip',   args: '',       desc: 'Flip a cyber-coin' },
+  { name: '/color',      args: '<hex>',  desc: 'Preview a color (#hex or 0xhex)' },
+  { name: '/hover',      args: '',       desc: 'Toggle building hover glow effect' },
+  { name: '/notes',      args: '',       desc: 'Open / close the scratchpad' },
   { name: '/pan',        args: '',       desc: 'Toggle camera controls (orbit/zoom/pan)' },
+  { name: '/pause',      args: '',       desc: 'Freeze all animations and rendering' },
+  { name: '/pomodoro',   args: '[min]',  desc: 'Start a focus session (default 25m)' },
+  { name: '/qr',         args: '<text>', desc: 'Generate a QR code' },
+  { name: '/random',     args: '[max]',  desc: 'Random number (1–max, default 100)' },
+  { name: '/resume',     args: '',       desc: 'Resume all animations and rendering' },
+  { name: '/shorten',    args: '<url>',  desc: 'Shorten a URL via is.gd' },
+  { name: '/timer',      args: '<min>',  desc: 'Start a countdown timer' },
+  { name: '/todo',       args: '<text>', desc: 'Add a task to your mission log' },
+  { name: '/visualizer', args: '',       desc: 'Toggle audio visualizer' },
+  { name: '/weather',    args: '<mode>', desc: 'Set weather mode', options: ['heavy rain', 'rain', 'snow', 'day', 'night', 'apocalypse', 'apocalypse anarchy', 'clear'] },
 ];
 
 /**
@@ -27,10 +39,28 @@ const COMMANDS = [
  * @returns {Array} suggestion items for rendering
  */
 export function getCommandSuggestions(raw) {
-  const input = raw.toLowerCase().trim();
-  const parts = input.split(/\s+/);
-  const cmd = parts[0];
+  const input = raw.toLowerCase();
+  const firstSpace = input.indexOf(' ');
 
+  // Sub-options: command fully typed + space (e.g. "/weather " or "/weather ra")
+  if (firstSpace > 0) {
+    const cmd = input.slice(0, firstSpace).trim();
+    const argInput = input.slice(firstSpace + 1);
+    const match = COMMANDS.find(c => c.name === cmd && c.options);
+    if (match) {
+      return match.options
+        .filter(opt => opt.startsWith(argInput))
+        .map(opt => ({
+          text: `${match.name} ${opt}`,
+          type: 'command',
+          command: `${match.name} ${opt}`,
+          complete: true,
+        }));
+    }
+  }
+
+  // Command prefix matching
+  const cmd = input.trim().split(/\s+/)[0];
   return COMMANDS
     .filter(c => c.name.startsWith(cmd))
     .map(c => ({
@@ -71,6 +101,18 @@ export async function executeCommand(raw) {
       return handleVisualizer(args);
     case '/pan':
       return handlePan();
+    case '/hover':
+      return handleHover();
+    case '/notes':
+      return handleNotes();
+    case '/weather':
+      return handleWeather(args);
+    case '/color':
+      return handleColor(args);
+    case '/pause':
+      return handlePause();
+    case '/resume':
+      return handleResume();
     default:
       return { action: 'error', message: `UNKNOWN COMMAND: ${cmd}` };
   }
@@ -168,6 +210,119 @@ function handlePan() {
   return { action: 'success', message: enabled ? 'CAMERA UNLOCKED' : 'CAMERA LOCKED' };
 }
 
+function handleHover() {
+  const active = toggleHoverMode();
+  return { action: 'success', message: active ? 'HOVER GLOW ENGAGED' : 'HOVER GLOW DISENGAGED' };
+}
+
+function handleNotes() {
+  toggleNotes();
+  return { action: 'success', message: 'SCRATCHPAD TOGGLED' };
+}
+
+function handleWeather(args) {
+  if (!args) return { action: 'error', message: 'USAGE: /weather <heavy rain | rain | snow | day | night | apocalypse | clear>' };
+  return setWeather(args);
+}
+
+function handleColor(args) {
+  if (!args) return { action: 'error', message: 'USAGE: /color <#hex or 0xhex>' };
+
+  // Normalize: strip 0x or # prefix, validate hex
+  let hex = args.trim().replace(/^(0x|#)/i, '');
+  if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hex)) {
+    return { action: 'error', message: 'INVALID HEX — use #RGB, #RRGGBB, or 0xRRGGBB' };
+  }
+  // Expand shorthand (e.g. "f0a" → "ff00aa")
+  if (hex.length === 3) {
+    hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+  }
+
+  const cssColor = `#${hex}`;
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+
+  return {
+    action: 'color',
+    message: cssColor.toUpperCase(),
+    html: `<div class="cmd-color-wrap">
+      <div class="cmd-color-swatch" style="background:${cssColor}"></div>
+      <div class="cmd-color-info">
+        <div class="cmd-color-hex">#${hex.toUpperCase()}</div>
+        <div class="cmd-color-hex">0x${hex.toUpperCase()}</div>
+        <div class="cmd-color-rgb">RGB(${r}, ${g}, ${b})</div>
+      </div>
+    </div>`,
+  };
+}
+
+let isPaused = false;
+let pauseSnapshot = null;
+
+function handlePause() {
+  if (isPaused) return { action: 'success', message: 'ALREADY PAUSED' };
+  isPaused = true;
+
+  // Force one render so the draw buffer has the current frame
+  // (preserveDrawingBuffer is off by default, so the buffer is cleared after compositing)
+  const { renderer, composer } = getSceneRefs();
+  const canvas = renderer.domElement;
+  composer.render();
+
+  // Snapshot the canvas, then fully hide it + shrink the GL framebuffer
+  // so the GPU releases compositing resources and VRAM
+  try {
+    const img = document.createElement('img');
+    img.src = canvas.toDataURL('image/png');
+    img.id = 'pause-snapshot';
+    img.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;';
+    canvas.parentElement.appendChild(img);
+    pauseSnapshot = img;
+  } catch {
+    // toDataURL can fail (tainted canvas, etc.) — still pause, just skip snapshot
+  }
+
+  pauseCity();
+  canvas.style.display = 'none';
+  renderer.setSize(1, 1);        // release GPU framebuffer memory
+  composer.setSize(1, 1);         // release bloom pass framebuffers
+
+  pauseCursor();
+  pauseHUD();
+  pauseEffects();
+  pauseStocks();
+  document.body.classList.add('paused');
+  return { action: 'success', message: 'ALL SYSTEMS FROZEN' };
+}
+
+function handleResume() {
+  if (!isPaused) return { action: 'success', message: 'ALREADY RUNNING' };
+  isPaused = false;
+  document.body.classList.remove('paused');
+
+  // Restore canvas size and display before resuming the render loop
+  const { renderer, composer } = getSceneRefs();
+  const canvas = renderer.domElement;
+  canvas.style.display = '';
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+
+  if (pauseSnapshot) {
+    pauseSnapshot.remove();
+    pauseSnapshot = null;
+  }
+
+  resumeCursor();
+  resumeCity();
+  resumeHUD();
+  resumeEffects();
+  resumeStocks();
+  return { action: 'success', message: 'ALL SYSTEMS RESUMED' };
+}
+
 // ─── Timer engine (takes over the main clock) ────────────────────────────────
 
 let timerInterval = null;
@@ -176,21 +331,26 @@ let timerRemaining = 0;
 let timerTotal = 0;
 let timerLabel = '';
 
+// Cached DOM elements for timer (avoid getElementById every tick)
+let timerTimeEl = null;
+let timerGreetingEl = null;
+let timerFillEl = null;
+
 function startTimer(seconds, label) {
-  // Clear any existing timer
   clearInterval(timerInterval);
   clearTimeout(timerCompleteTimeout);
   timerRemaining = seconds;
   timerTotal = seconds;
   timerLabel = label;
 
-  const timeEl = document.getElementById('hud-time');
-  const greetingEl = document.getElementById('hud-greeting');
+  // Cache DOM elements once per timer session
+  timerTimeEl = document.getElementById('hud-time');
+  timerGreetingEl = document.getElementById('hud-greeting');
+  timerFillEl = document.querySelector('.timer-progress-fill');
 
-  // Enter timer mode — hud.js will stop updating the clock
   document.body.classList.remove('timer-done');
   document.body.classList.add('timer-active');
-  greetingEl.textContent = label === 'POMODORO' ? 'FOCUS SESSION' : 'COUNTDOWN';
+  timerGreetingEl.textContent = label === 'POMODORO' ? 'FOCUS SESSION' : 'COUNTDOWN';
 
   updateTimerDisplay();
 
@@ -200,24 +360,19 @@ function startTimer(seconds, label) {
       clearInterval(timerInterval);
       timerInterval = null;
 
-      // Show completion state
-      timeEl.textContent = 'DONE';
+      timerTimeEl.textContent = 'DONE';
       document.body.classList.add('timer-done');
 
-      // GSAP flash if available
       if (typeof gsap !== 'undefined') {
-        gsap.fromTo(timeEl,
+        gsap.fromTo(timerTimeEl,
           { scale: 1.1, filter: 'brightness(2)' },
           { scale: 1, filter: 'brightness(1)', duration: 0.6, ease: 'power2.out' }
         );
       }
 
-      // Restore clock after 3 seconds
       timerCompleteTimeout = setTimeout(() => {
         document.body.classList.remove('timer-active', 'timer-done');
-        // Reset progress bar
-        const fill = document.querySelector('.timer-progress-fill');
-        if (fill) fill.style.width = '0%';
+        if (timerFillEl) timerFillEl.style.width = '0%';
       }, 3000);
       return;
     }
@@ -226,16 +381,13 @@ function startTimer(seconds, label) {
 }
 
 function updateTimerDisplay() {
-  const timeEl = document.getElementById('hud-time');
   const m = Math.floor(timerRemaining / 60);
   const s = timerRemaining % 60;
-  timeEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  timerTimeEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 
-  // Update progress bar
-  const fill = document.querySelector('.timer-progress-fill');
-  if (fill) {
+  if (timerFillEl) {
     const pct = ((timerTotal - timerRemaining) / timerTotal) * 100;
-    fill.style.width = `${pct}%`;
+    timerFillEl.style.width = `${pct}%`;
   }
 }
 

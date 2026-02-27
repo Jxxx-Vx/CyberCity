@@ -1,0 +1,263 @@
+/* notes.css — Cyberpunk scratchpad overlay */
+
+#notes-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 5, 15, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s, visibility 0.25s;
+  cursor: none;
+}
+
+#notes-overlay.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ─── Panel ──────────────────────────────────────────────────────────────── */
+
+#notes-panel {
+  width: 480px;
+  max-width: 90vw;
+  height: 580px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  box-shadow:
+    0 0 30px rgba(0, 240, 255, 0.4),
+    inset 0 0 20px rgba(0, 240, 255, 0.03);
+  transform: translateY(12px);
+  transition: transform 0.25s ease-out;
+  position: relative;
+}
+
+#notes-overlay.open #notes-panel {
+  transform: translateY(0);
+}
+
+/* Corner accents */
+#notes-panel::before,
+#notes-panel::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: var(--neon-cyan);
+  border-style: solid;
+  pointer-events: none;
+}
+
+#notes-panel::before {
+  top: -1px;
+  left: -1px;
+  border-width: 1px 0 0 1px;
+  box-shadow: -2px -2px 8px rgba(0, 240, 255, 0.25);
+}
+
+#notes-panel::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 1px 1px 0;
+  box-shadow: 2px 2px 8px rgba(0, 240, 255, 0.25);
+}
+
+/* ─── Header ─────────────────────────────────────────────────────────────── */
+
+.notes-header {
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 0;
+  border-bottom: 1px solid var(--panel-border);
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.notes-close-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-dim);
+  transition: color 0.15s;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.notes-close-btn:hover {
+  color: var(--neon-pink);
+}
+
+.notes-close-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+/* ─── Tab bar ────────────────────────────────────────────────────────────── */
+
+#notes-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 0;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#notes-tabs::-webkit-scrollbar { display: none; }
+
+.notes-tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 3px 3px 0 0;
+  cursor: none;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+  white-space: nowrap;
+  position: relative;
+  top: 1px;
+}
+
+.notes-tab:hover {
+  color: var(--text-primary);
+  background: rgba(0, 240, 255, 0.04);
+}
+
+.notes-tab.active {
+  color: var(--neon-cyan);
+  background: var(--panel-bg);
+  border-color: var(--panel-border);
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.3);
+}
+
+.notes-tab-name {
+  cursor: none;
+  user-select: none;
+}
+
+.notes-tab-rename {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--neon-cyan);
+  outline: none;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--neon-cyan);
+  width: 80px;
+  padding: 0;
+  cursor: none;
+}
+
+.notes-tab-close {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: none;
+  width: 10px;
+  height: 10px;
+  color: var(--text-dim);
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+  display: flex;
+  align-items: center;
+}
+
+.notes-tab:hover .notes-tab-close {
+  opacity: 0.6;
+}
+
+.notes-tab-close:hover {
+  opacity: 1 !important;
+  color: var(--neon-pink);
+}
+
+.notes-tab-close svg {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+
+.notes-tab-add {
+  background: none;
+  border: none;
+  padding: 4px;
+  cursor: none;
+  color: var(--text-dim);
+  opacity: 0.4;
+  transition: opacity 0.15s, color 0.15s;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.notes-tab-add:hover {
+  opacity: 1;
+  color: var(--neon-cyan);
+}
+
+.notes-tab-add svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+/* ─── Textarea ───────────────────────────────────────────────────────────── */
+
+#notes-textarea {
+  flex: 1;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 14px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  letter-spacing: 0.3px;
+  color: var(--text-primary);
+  caret-color: var(--neon-cyan);
+  cursor: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 240, 255, 0.2) transparent;
+}
+
+#notes-textarea::placeholder {
+  color: var(--text-dim);
+  opacity: 0.5;
+}
+
+#notes-textarea::-webkit-scrollbar {
+  width: 4px;
+}
+
+#notes-textarea::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.2);
+  border-radius: 2px;
+}
+
+#notes-textarea::selection {
+  background: rgba(0, 240, 255, 0.2);
+  color: #fff;
+}

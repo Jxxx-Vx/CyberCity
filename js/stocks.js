@@ -8,10 +8,21 @@ const TICKERS = [
   { symbol: 'BTC',     query: 'BTC-USD',  priceEl: 'btc-price',  changeEl: 'btc-change',  canvasEl: 'btc-spark'  },
 ];
 
+let stocksInterval = null;
+
 export function initStocks() {
   fetchAll();
-  // Refresh every 5 minutes
-  setInterval(fetchAll, 5 * 60 * 1000);
+  stocksInterval = setInterval(fetchAll, 5 * 60 * 1000);
+}
+
+export function pauseStocks() {
+  clearInterval(stocksInterval);
+  stocksInterval = null;
+}
+
+export function resumeStocks() {
+  if (stocksInterval) return;
+  stocksInterval = setInterval(fetchAll, 5 * 60 * 1000);
 }
 
 async function fetchAll() {

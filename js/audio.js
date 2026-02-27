@@ -10,6 +10,7 @@ let stream = null;
 let freqData = null;
 let active = false;
 let animFrameId = null;
+let cachedRefs = null;  // cached getSceneRefs() to avoid per-frame allocation
 
 // Base values (captured from scene when visualizer starts, restored when stopped)
 let baseBloom = 7;
@@ -124,7 +125,8 @@ async function startVisualizer() {
     source = audioCtx.createMediaStreamSource(new MediaStream(audioTracks));
     source.connect(analyser);
 
-    const refs = getSceneRefs();
+    cachedRefs = getSceneRefs();
+    const refs = cachedRefs;
     baseBloom = refs.bloomPass.strength;
     baseFogFar = refs.scene.fog.far;
     for (const key of Object.keys(refs.materials)) {
@@ -214,6 +216,7 @@ function cleanup() {
   source = null;
   stream = null;
   freqData = null;
+  cachedRefs = null;
   smoothBass = smoothMid = smoothHigh = smoothSubBass = smoothLowMid = smoothPresence = 0;
   prevBeatEnergy = 0;
   beatDecay = 0;
@@ -279,7 +282,7 @@ function bandEnergy(startHz, endHz) {
 // ─── Scene modulation ───────────────────────────────────────────────────────
 
 function modulateScene(subBass, bass, lowMid, mid, presence, high, beat) {
-  const refs = getSceneRefs();
+  const refs = cachedRefs;
   const nSubBass = subBass;
   const nBass = bass;
   const nLowMid = lowMid;

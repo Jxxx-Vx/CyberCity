@@ -1,0 +1,372 @@
+/* chrome-bar.css — Top-left Chrome shortcuts (Gmail + Apps grid) */
+
+#chrome-bar {
+  position: fixed;
+  top: 16px;
+  left: 20px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+/* Shared button style */
+.chrome-bar-btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  backdrop-filter: blur(6px);
+  cursor: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  text-decoration: none;
+  padding: 0;
+  color: var(--text-dim);
+}
+
+.chrome-bar-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: var(--neon-cyan);
+  transition: fill 0.2s;
+}
+
+.chrome-bar-btn:hover {
+  border-color: rgba(0, 240, 255, 0.8);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.15), inset 0 0 8px rgba(0, 240, 255, 0.05);
+}
+
+.chrome-bar-btn:hover svg {
+  fill: var(--neon-cyan);
+}
+
+/* ─── Apps grid dropdown ─────────────────────────────────────────────────── */
+
+#apps-grid-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 280px;
+  padding: 16px;
+  background: rgba(10, 10, 30, 0.95);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(10px);
+  z-index: 20;
+}
+
+#apps-grid-dropdown.open {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+/* Corner accents (matches .hud-box pattern) */
+#apps-grid-dropdown::before,
+#apps-grid-dropdown::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+#apps-grid-dropdown::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--neon-cyan);
+  border-left: 2px solid var(--neon-cyan);
+  box-shadow: -2px -2px 6px rgba(0, 240, 255, 0.3);
+}
+
+#apps-grid-dropdown::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--neon-cyan);
+  border-right: 2px solid var(--neon-cyan);
+  box-shadow: 2px 2px 6px rgba(0, 240, 255, 0.3);
+}
+
+/* ─── App tiles ──────────────────────────────────────────────────────────── */
+
+.app-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 4px;
+  border-radius: 4px;
+  text-decoration: none;
+  cursor: none;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.app-tile:hover {
+  background: rgba(0, 240, 255, 0.2);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
+}
+
+.app-tile svg {
+  width: 28px;
+  height: 28px;
+}
+
+.app-tile span {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  transition: color 0.15s;
+}
+
+.app-tile:hover span {
+  color: var(--text-primary);
+  font-weight:bold;
+}
+
+/* ─── Profile avatar ─────────────────────────────────────────────────────── */
+
+.chrome-bar-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--neon-cyan);
+  background: var(--panel-bg);
+  backdrop-filter: blur(6px);
+  cursor: none;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  position: relative;
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.3), inset 0 0 4px rgba(0, 240, 255, 0.1);
+}
+
+.chrome-bar-avatar:hover {
+  border-color: rgba(0, 240, 255, 1);
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.5), 0 0 30px rgba(0, 240, 255, 0.15), inset 0 0 6px rgba(0, 240, 255, 0.15);
+}
+
+#avatar-initials {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px var(--neon-cyan);
+  line-height: 1;
+}
+
+#avatar-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: none;
+}
+
+#avatar-img.loaded {
+  display: block;
+}
+
+/* ─── Account dropdown modal ────────────────────────────────────────────── */
+
+#account-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  width: 300px;
+  background: rgba(10, 10, 30, 0.97);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(12px);
+  z-index: 30;
+  padding: 0;
+  flex-direction: column;
+}
+
+#account-dropdown.open {
+  display: flex;
+}
+
+/* Corner accents */
+#account-dropdown::before,
+#account-dropdown::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+#account-dropdown::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--neon-cyan);
+  border-left: 2px solid var(--neon-cyan);
+  box-shadow: -2px -2px 6px rgba(0, 240, 255, 0.3);
+}
+
+#account-dropdown::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--neon-cyan);
+  border-right: 2px solid var(--neon-cyan);
+  box-shadow: 2px 2px 6px rgba(0, 240, 255, 0.3);
+}
+
+/* Greeting */
+.account-greeting {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 14px;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
+  padding: 14px 16px 0;
+  letter-spacing: 0.5px;
+}
+
+/* Header with avatar + name/email */
+.account-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+.account-avatar-lg {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--neon-cyan);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-bg);
+  position: relative;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.25);
+}
+
+.account-avatar-lg img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: none;
+}
+
+.account-avatar-lg img.loaded {
+  display: block;
+}
+
+#account-avatar-initials {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 18px;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px var(--neon-cyan);
+  line-height: 1;
+}
+
+.account-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.account-name {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-email {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Manage account link */
+.account-manage {
+  display: block;
+  text-align: center;
+  padding: 8px 16px;
+  margin: 0 16px 12px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--neon-cyan);
+  text-decoration: none;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 4px;
+  transition: background 0.15s, box-shadow 0.15s, border-color 0.15s;
+  cursor: none;
+}
+
+.account-manage:hover {
+  background: rgba(0, 240, 255, 0.08);
+  border-color: rgba(0, 240, 255, 0.6);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.15);
+  font-weight: bold;
+}
+
+/* Divider */
+.account-divider {
+  height: 1px;
+  background: var(--panel-border);
+  margin: 0;
+}
+
+/* Action buttons (Add account, Sign out) */
+.account-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  background: none;
+  border: none;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: none;
+  transition: background 0.15s, color 0.15s;
+  text-align: left;
+}
+
+.account-action:hover {
+  background: rgba(0, 240, 255, 0.08);
+  color: var(--text-primary);
+  font-weight: bold;
+}
+
+.account-action svg {
+  fill: var(--text-dim);
+  transition: fill 0.15s;
+  flex-shrink: 0;
+}
+
+.account-action:hover svg {
+  fill: var(--neon-cyan);
+}

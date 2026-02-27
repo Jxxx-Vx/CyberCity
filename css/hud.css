@@ -56,11 +56,12 @@
 
 /* ─── Greeting ─────────────────────────────────────────────────────────────── */
 #hud-greeting {
-  font-size: 15px;
-  letter-spacing: 6px;
+  font-size: 16px;
+  letter-spacing: 3px;
+  font-weight: bold;
   color: var(--neon-cyan);
   text-transform: uppercase;
-  text-shadow: 0 0 12px rgba(0, 240, 255, 0.8);
+  text-shadow: 0 0 12px rgba(0, 240, 255, 1);
   margin-bottom: 8px;
 }
 
@@ -78,10 +79,11 @@
 /* ─── Date (matches clock style) ──────────────────────────────────────────── */
 #hud-date {
   font-size: 20px;
+  font-weight: bold;
   color: var(--text-primary);
-  letter-spacing: 6px;
+  letter-spacing: 3px;
   text-transform: uppercase;
-  text-shadow: 0 0 14px rgba(0, 240, 255, 0.3), 0 0 40px rgba(0, 240, 255, 0.08);
+  text-shadow: 0 0 14px rgba(0, 240, 255, 0.3), 0 0 40px rgba(0, 240, 255, 1);
   margin-bottom: 24px;
 }
 
@@ -106,7 +108,8 @@
 
 .bookmark-link:hover {
   color: var(--neon-cyan);
-  text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+  text-shadow: 0 0 10px rgba(0, 240, 255, 1);
+  font-weight:bold;
 }
 
 /* ─── Right-side status panel ─────────────────────────────────────────────── */

@@ -12,10 +12,28 @@
 }
 
 .search-prompt {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 18px;
+}
+
+#search-ghost {
+  position: absolute;
+  display: none;
+  color: rgba(0, 240, 255, 0.45);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 18px;
+  letter-spacing: 1px;
+  pointer-events: none;
+  white-space: nowrap;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+#search-ghost .ghost-typed {
+  visibility: hidden;
 }
 
 .prompt-symbol {
@@ -34,6 +52,7 @@
   font-size: 18px;
   letter-spacing: 1px;
   caret-color: transparent;
+  cursor: none;
 }
 
 #search-input::placeholder {
@@ -41,10 +60,15 @@
 }
 
 .cursor-blink {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--neon-cyan);
   font-weight: bold;
   animation: caretBlink 1s step-end infinite, caretGlitch 4s ease-in-out infinite;
   text-shadow: 0 0 8px var(--neon-cyan);
+  pointer-events: none;
+  z-index: 1;
 }
 
 @keyframes caretBlink {
@@ -53,15 +77,12 @@
 }
 
 @keyframes caretGlitch {
-  0%, 90%, 100% { transform: translateX(0); }
-  92% { transform: translateX(3px); }
-  94% { transform: translateX(-2px); }
-  96% { transform: translateX(1px); }
+  0%, 90%, 100% { transform: translateY(-50%) translateX(0); }
+  92% { transform: translateY(-50%) translateX(3px); }
+  94% { transform: translateY(-50%) translateX(-2px); }
+  96% { transform: translateY(-50%) translateX(1px); }
 }
 
-.search-prompt:has(#search-input:not(:placeholder-shown)) .cursor-blink {
-  display: none;
-}
 
 #search-console:hover {
   border-color: rgba(0, 240, 255, 0.5);
@@ -106,6 +127,7 @@
   border-radius: 2px;
 }
 .suggestions-list::-webkit-scrollbar-thumb:hover {
+  font-weight:bold;
   background: rgba(0, 240, 255, 0.45);
 }
 
@@ -135,6 +157,7 @@
 
 .suggestion-item:hover,
 .suggestion-item.selected {
+  font-weight:bold;
   background: rgba(0, 240, 255, 0.06);
 }
 

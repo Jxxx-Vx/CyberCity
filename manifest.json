@@ -6,14 +6,19 @@
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
-  "permissions": ["topSites", "history", "bookmarks"],
+  "permissions": ["topSites", "history", "bookmarks", "identity", "storage"],
   "host_permissions": [
     "https://suggestqueries.google.com/*",
     "https://wttr.in/*",
     "https://query1.finance.yahoo.com/*",
     "https://api.qrserver.com/*",
-    "https://is.gd/*"
+    "https://is.gd/*",
+    "https://www.googleapis.com/*"
   ],
+  "oauth2": {
+    "client_id": "306508716825-367ma13ar9cjtduflsfmiq09pdnau48p.apps.googleusercontent.com",
+    "scopes": ["https://www.googleapis.com/auth/userinfo.profile", "https://www.googleapis.com/auth/userinfo.email"]
+  },
   "icons": {
     "64": "assets/icon-64.png"
   }

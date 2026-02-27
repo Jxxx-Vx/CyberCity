@@ -22,15 +22,16 @@
   justify-content: space-between;
   align-items: center;
   margin-bottom: 2px;
+
 }
 
 .stock-symbol {
-  font-size: 10px;
+  font-size:12px;
+  font-weight: bold;  
   letter-spacing: 3px;
   color: var(--neon-cyan);
   text-shadow: 0 0 6px rgba(0, 240, 255, 0.3);
   text-transform: uppercase;
-  font-weight: 400;
 }
 
 .stock-change {

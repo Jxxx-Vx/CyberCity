@@ -2,7 +2,7 @@
 // Orchestrates boot sequence -> scene init -> UI
 
 import { playBootSequence } from './boot.js';
-import { initCity } from './city.js';
+import { initCity, startRendering } from './city.js';
 import { initHUD } from './hud.js';
 import { initSearch } from './search.js';
 import { initCursor } from './cursor.js';
@@ -11,13 +11,22 @@ import { initSettings } from './settings.js';
 import { initStocks } from './stocks.js';
 import { initTodos } from './todos.js';
 import { initAudioButton } from './audio.js';
+import { initWeather } from './weather.js';
+import { initNotes } from './notes.js';
+import { getSceneRefs } from './city.js';
 
 async function init() {
-  // Phase 1: Boot sequence
+  // Start loading city assets in background (no rendering yet)
+  const cityReady = initCity();
+
+  // Phase 1: Boot sequence (plays while city loads)
   await playBootSequence();
 
-  // Phase 2: Initialize 3D city scene (loads OBJ models + textures)
-  await initCity();
+  // Phase 2: Wait for city to finish loading, then start rendering
+  await cityReady;
+  startRendering();
+  const { scene, camera } = getSceneRefs();
+  initWeather(scene, camera);
   initEffects();
 
   // Phase 3: Initialize UI
@@ -27,6 +36,7 @@ async function init() {
   initSettings();
   initStocks();
   initTodos();
+  initNotes();
   initAudioButton();
 
   // Staggered reveal of center HUD panels
@@ -108,6 +118,19 @@ async function init() {
         ease: 'power2.out',
       }
     );
+    // Reveal chrome bar (top-left)
+    const chromeBar = document.getElementById('chrome-bar');
+    gsap.fromTo(chromeBar,
+      { opacity: 0, filter: 'blur(8px)', x: -20 },
+      {
+        opacity: 1,
+        filter: 'blur(0px)',
+        x: 0,
+        duration: 0.6,
+        delay: 0.4,
+        ease: 'power2.out',
+      }
+    );
   } else {
     panels.forEach(p => { p.style.opacity = 1; });
     statusPanel.style.opacity = 1;
@@ -115,7 +138,188 @@ async function init() {
     document.getElementById('hud-todos').style.opacity = 1;
     document.getElementById('settings-wrapper').style.opacity = 1;
     document.getElementById('audio-toggle').style.opacity = 1;
+    document.getElementById('chrome-bar').style.opacity = 1;
   }
+
+  // ─── Apps grid dropdown toggle ──────────────────────────────────────────────
+  const appsBtn = document.getElementById('apps-grid-btn');
+  const appsDropdown = document.getElementById('apps-grid-dropdown');
+  if (appsBtn && appsDropdown) {
+    appsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      appsDropdown.classList.toggle('open');
+    });
+    document.addEventListener('click', (e) => {
+      if (!appsDropdown.contains(e.target)) {
+        appsDropdown.classList.remove('open');
+      }
+    });
+  }
+
+  // ─── Profile avatar ─────────────────────────────────────────────────────────
+  initAvatar();
+}
+
+let avatarAuthorized = false;
+
+// Populate the dropdown modal from chrome.storage every time it opens
+function populateAccountDropdown() {
+  if (!chrome?.storage?.local) return;
+  chrome.storage.local.get(['avatarUrl', 'avatarName', 'avatarEmail'], (data) => {
+    if (data.avatarName) {
+      const firstName = data.avatarName.split(' ')[0];
+      document.getElementById('account-greeting').textContent = `Hi, ${firstName}!`;
+      document.getElementById('account-name').textContent = data.avatarName;
+      document.getElementById('account-avatar-initials').textContent = data.avatarName.charAt(0).toUpperCase();
+    }
+    if (data.avatarEmail) {
+      document.getElementById('account-email').textContent = data.avatarEmail;
+    }
+    if (data.avatarUrl) {
+      showAvatar(document.getElementById('account-avatar-img'), data.avatarUrl);
+    }
+  });
+}
+
+async function initAvatar() {
+  const avatarImg = document.getElementById('avatar-img');
+  const avatarInitials = document.getElementById('avatar-initials');
+  const avatarBtn = document.getElementById('avatar-btn');
+  const accountDropdown = document.getElementById('account-dropdown');
+  if (!avatarBtn) return;
+
+  // Click handler: if not authorized, prompt sign-in; otherwise toggle account modal
+  avatarBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+
+    if (!avatarAuthorized && chrome?.identity) {
+      try {
+        const token = await new Promise((resolve, reject) => {
+          chrome.identity.getAuthToken({ interactive: true }, (tok) => {
+            if (chrome.runtime.lastError || !tok) reject(chrome.runtime.lastError);
+            else resolve(tok);
+          });
+        });
+        avatarAuthorized = true;
+        await fetchAndCacheProfile(token);
+      } catch (err) {
+        console.warn('[NeoTab] Auth/profile error:', err);
+      }
+      if (avatarAuthorized) {
+        populateAccountDropdown();
+        accountDropdown.classList.add('open');
+      }
+      return;
+    }
+    // Populate fresh from storage every time dropdown opens
+    if (!accountDropdown.classList.contains('open')) {
+      populateAccountDropdown();
+    }
+    accountDropdown.classList.toggle('open');
+  });
+
+  // Close dropdown when clicking outside
+  document.addEventListener('click', (e) => {
+    if (accountDropdown && !accountDropdown.contains(e.target) && e.target !== avatarBtn) {
+      accountDropdown.classList.remove('open');
+    }
+  });
+
+  // "Add another account" — opens Google sign-in chooser
+  document.getElementById('account-add')?.addEventListener('click', () => {
+    window.open('https://accounts.google.com/AddSession', '_blank');
+    accountDropdown.classList.remove('open');
+  });
+
+  // "Sign out" — revoke token and clear cached data
+  document.getElementById('account-signout')?.addEventListener('click', async () => {
+    if (chrome?.identity) {
+      try {
+        const token = await new Promise((resolve, reject) => {
+          chrome.identity.getAuthToken({ interactive: false }, (tok) => {
+            if (chrome.runtime.lastError || !tok) reject(chrome.runtime.lastError);
+            else resolve(tok);
+          });
+        });
+        chrome.identity.removeCachedAuthToken({ token });
+        await fetch('https://accounts.google.com/o/oauth2/revoke', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `token=${token}`,
+        });
+      } catch {
+        // No token to revoke
+      }
+    }
+    if (chrome?.storage?.local) {
+      chrome.storage.local.remove(['avatarUrl', 'avatarName', 'avatarEmail']);
+    }
+    avatarAuthorized = false;
+    avatarImg.classList.remove('loaded');
+    avatarImg.src = '';
+    avatarInitials.textContent = '?';
+    const modalImg = document.getElementById('account-avatar-img');
+    if (modalImg) { modalImg.classList.remove('loaded'); modalImg.src = ''; }
+    document.getElementById('account-avatar-initials').textContent = '?';
+    document.getElementById('account-greeting').textContent = 'Hi, Operator';
+    document.getElementById('account-name').textContent = 'Not signed in';
+    document.getElementById('account-email').textContent = '';
+    accountDropdown.classList.remove('open');
+  });
+
+  // Load small avatar in chrome bar from cache
+  if (chrome?.storage?.local) {
+    chrome.storage.local.get(['avatarUrl', 'avatarName'], (data) => {
+      if (data.avatarUrl) {
+        showAvatar(avatarImg, data.avatarUrl);
+        avatarAuthorized = true;
+      }
+      if (data.avatarName) {
+        avatarInitials.textContent = data.avatarName.charAt(0).toUpperCase();
+      }
+    });
+  }
+
+  // Silent auth to refresh profile data in background
+  if (!chrome?.identity) return;
+  try {
+    const token = await new Promise((resolve, reject) => {
+      chrome.identity.getAuthToken({ interactive: false }, (tok) => {
+        if (chrome.runtime.lastError || !tok) reject(chrome.runtime.lastError);
+        else resolve(tok);
+      });
+    });
+    avatarAuthorized = true;
+    await fetchAndCacheProfile(token);
+  } catch {
+    // No token yet — first click will prompt interactive sign-in
+  }
+}
+
+async function fetchAndCacheProfile(token) {
+  const resp = await fetch('https://www.googleapis.com/oauth2/v1/userinfo?alt=json', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const info = await resp.json();
+
+  // Update chrome bar avatar
+  if (info.picture) {
+    showAvatar(document.getElementById('avatar-img'), info.picture);
+    chrome.storage.local.set({ avatarUrl: info.picture });
+  }
+  if (info.name) {
+    document.getElementById('avatar-initials').textContent = info.name.charAt(0).toUpperCase();
+    chrome.storage.local.set({ avatarName: info.name });
+  }
+  if (info.email) {
+    chrome.storage.local.set({ avatarEmail: info.email });
+  }
+}
+
+function showAvatar(imgEl, url) {
+  if (!imgEl) return;
+  imgEl.src = url;
+  imgEl.onload = () => imgEl.classList.add('loaded');
 }
 
 if (document.readyState === 'loading') {

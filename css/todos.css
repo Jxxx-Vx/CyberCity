@@ -187,6 +187,41 @@ body.timer-done #hud-greeting {
 
 .cmd-link:hover {
   color: #fff;
+  font-weight:bold;
+}
+
+/* ─── Color swatch preview ───────────────────────────────────────────────── */
+.cmd-color-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cmd-color-swatch {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.15);
+}
+
+.cmd-color-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cmd-color-hex {
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.3);
+}
+
+.cmd-color-rgb {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--text-dim);
 }
 
 /* ─── 3D Coinflip animation ───────────────────────────────────────────────── */
@@ -313,14 +348,14 @@ body.timer-done #hud-greeting {
 
 /* ─── Panel title ─────────────────────────────────────────────────────────── */
 .todo-title {
-  font-size: 9px;
-  letter-spacing: 3px;
+  font-size: 12px;
+  letter-spacing: 2px;
   color: var(--neon-cyan);
-  text-shadow: 0 0 6px rgba(0, 240, 255, 0.3);
+  text-shadow: 0 0 10px rgba(0, 240, 255, .4);
   text-transform: uppercase;
   margin-bottom: 8px;
   padding-bottom: 4px;
-  border-bottom: 1px solid var(--panel-border);
+  border-bottom: 2px solid var(--panel-border);
 }
 
 /* Todo list */
@@ -328,10 +363,10 @@ body.timer-done #hud-greeting {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 180px;
+  max-height: 280px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 240, 255, 0.2) transparent;
+  scrollbar-color: rgba(0, 240, 255, 0.5) transparent;
 }
 
 #todo-list::-webkit-scrollbar {
@@ -359,11 +394,44 @@ body.timer-done #hud-greeting {
   gap: 6px;
   padding: 4px 2px;
   border-radius: 2px;
-  transition: background 0.15s;
+  transition: background 0.15s, border-color 0.15s;
+  cursor: grab;
+  border-top: 1px solid transparent;
 }
 
 .todo-item:hover {
   background: rgba(0, 240, 255, 0.04);
+  font-weight:bold;
+}
+
+.todo-item.dragging {
+  opacity: 0.3;
+  cursor: grabbing;
+}
+
+.todo-item.drag-over {
+  border-top: 1px solid var(--neon-cyan);
+  box-shadow: 0 -1px 6px rgba(0, 240, 255, 0.3);
+}
+
+/* Drag grip handle */
+.todo-grip {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  opacity: 0;
+  transition: opacity 0.15s;
+  cursor: grab;
+  display: flex;
+  align-items: center;
+}
+
+.todo-item:hover .todo-grip {
+  opacity: 0.5;
+}
+
+.todo-grip:hover {
+  opacity: 1 !important;
+  color: var(--neon-cyan);
 }
 
 .todo-item.done .todo-text {
@@ -447,13 +515,14 @@ body.timer-done #hud-greeting {
   align-items: center;
   margin-top: 6px;
   padding-top: 4px;
-  border-top: 1px solid var(--panel-border);
+  border-top: 2px solid var(--panel-border);
 }
 
 #todo-count {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 2px;
-  color: var(--text-dim);
+  font-weight:bold;
+  color: var(--neon-pink);
 }
 
 #todo-clear {
@@ -535,6 +604,61 @@ body.timer-done #hud-greeting {
   0% { transform: scale(1.3); filter: brightness(2); }
   50% { transform: scale(0.95); }
   100% { transform: scale(1); filter: brightness(1); }
+}
+
+/* ─── Custom cyberpunk tooltip ───────────────────────────────────────────── */
+
+.todo-tooltip {
+  position: fixed;
+  z-index: 100;
+  max-width: 260px;
+  padding: 6px 10px;
+  background: rgba(10, 10, 30, 0.95);
+  border: 1px solid var(--neon-cyan);
+  backdrop-filter: blur(8px);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.3);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2), inset 0 0 6px rgba(0, 240, 255, 0.05);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.15s, transform 0.15s;
+  word-break: break-word;
+  white-space: normal;
+}
+
+.todo-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Corner accents */
+.todo-tooltip::before,
+.todo-tooltip::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  pointer-events: none;
+}
+
+.todo-tooltip::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--neon-cyan);
+  border-left: 2px solid var(--neon-cyan);
+  box-shadow: -1px -1px 4px rgba(0, 240, 255, 0.4);
+}
+
+.todo-tooltip::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--neon-cyan);
+  border-right: 2px solid var(--neon-cyan);
+  box-shadow: 1px 1px 4px rgba(0, 240, 255, 0.4);
 }
 
 /* Command suggestion icon */

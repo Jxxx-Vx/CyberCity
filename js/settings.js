@@ -15,6 +15,8 @@ const SETTINGS = [
 ];
 
 let refs = null;
+let cachedSliders = null;
+let saveDebounceTimer = null;
 
 export function initSettings() {
   refs = getSceneRefs();
@@ -62,7 +64,9 @@ export function initSettings() {
       const v = parseFloat(e.target.value);
       value.textContent = formatValue(s, v);
       applySetting(s.id, v);
-      saveAll();
+      // Debounce save to avoid querySelectorAll at 60Hz while dragging
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = setTimeout(saveAll, 300);
     });
 
     row.appendChild(header);
@@ -72,6 +76,9 @@ export function initSettings() {
     // Apply saved value on init
     applySetting(s.id, val);
   }
+
+  // Cache slider elements for saveAll (avoids querySelectorAll on each save)
+  cachedSliders = container.querySelectorAll('.setting-slider');
 }
 
 function formatValue(setting, val) {
@@ -122,7 +129,7 @@ function loadSaved() {
 }
 
 function saveAll() {
-  const sliders = document.querySelectorAll('.setting-slider');
+  const sliders = cachedSliders || document.querySelectorAll('.setting-slider');
   const data = {};
   sliders.forEach(s => {
     data[s.dataset.settingId] = parseFloat(s.value);
