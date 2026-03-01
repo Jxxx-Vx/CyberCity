@@ -5,6 +5,8 @@ const STORAGE_KEY = 'neotab-notes';
 let overlayEl = null;
 let textareaEl = null;
 let tabsEl = null;
+let tabsLeftBtn = null;
+let tabsRightBtn = null;
 let saveTimeout = null;
 
 // Tab state: { tabs: [{ id, name, content }], activeTab: id }
@@ -53,7 +55,31 @@ export function initNotes() {
   overlayEl = document.getElementById('notes-overlay');
   textareaEl = document.getElementById('notes-textarea');
   tabsEl = document.getElementById('notes-tabs');
+  tabsLeftBtn = document.getElementById('notes-tabs-left');
+  tabsRightBtn = document.getElementById('notes-tabs-right');
   if (!overlayEl || !textareaEl || !tabsEl) return;
+
+  // Horizontal scroll with mouse wheel
+  tabsEl.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > 0) {
+      e.preventDefault();
+      tabsEl.scrollLeft += e.deltaY;
+      updateTabArrows();
+    }
+  }, { passive: false });
+
+  // Scroll arrow buttons
+  tabsLeftBtn?.addEventListener('click', () => {
+    tabsEl.scrollLeft -= 100;
+    setTimeout(updateTabArrows, 200);
+  });
+  tabsRightBtn?.addEventListener('click', () => {
+    tabsEl.scrollLeft += 100;
+    setTimeout(updateTabArrows, 200);
+  });
+
+  // Update arrows on scroll
+  tabsEl.addEventListener('scroll', updateTabArrows);
 
   state = loadState();
 
@@ -219,4 +245,19 @@ function renderTabs() {
   addBtn.innerHTML = '<svg viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>';
   addBtn.addEventListener('click', addTab);
   tabsEl.appendChild(addBtn);
+
+  // Scroll active tab into view and update arrow visibility
+  requestAnimationFrame(() => {
+    const activeEl = tabsEl.querySelector('.notes-tab.active');
+    if (activeEl) activeEl.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    updateTabArrows();
+  });
+}
+
+function updateTabArrows() {
+  if (!tabsEl || !tabsLeftBtn || !tabsRightBtn) return;
+  const canScrollLeft = tabsEl.scrollLeft > 2;
+  const canScrollRight = tabsEl.scrollLeft < tabsEl.scrollWidth - tabsEl.clientWidth - 2;
+  tabsLeftBtn.classList.toggle('visible', canScrollLeft);
+  tabsRightBtn.classList.toggle('visible', canScrollRight);
 }

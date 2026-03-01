@@ -147,11 +147,17 @@ async function init() {
   if (appsBtn && appsDropdown) {
     appsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      // Close profile dropdown if open
+      const accountDropdown = document.getElementById('account-dropdown');
+      accountDropdown?.classList.remove('open');
+      document.getElementById('avatar-btn')?.classList.remove('active-glow');
       appsDropdown.classList.toggle('open');
+      appsBtn.classList.toggle('active-glow', appsDropdown.classList.contains('open'));
     });
     document.addEventListener('click', (e) => {
       if (!appsDropdown.contains(e.target)) {
         appsDropdown.classList.remove('open');
+        appsBtn.classList.remove('active-glow');
       }
     });
   }
@@ -208,20 +214,27 @@ async function initAvatar() {
       if (avatarAuthorized) {
         populateAccountDropdown();
         accountDropdown.classList.add('open');
+        avatarBtn.classList.add('active-glow');
       }
       return;
     }
+    // Close apps dropdown if open
+    const appsDropdown = document.getElementById('apps-grid-dropdown');
+    appsDropdown?.classList.remove('open');
+    document.getElementById('apps-grid-btn')?.classList.remove('active-glow');
     // Populate fresh from storage every time dropdown opens
     if (!accountDropdown.classList.contains('open')) {
       populateAccountDropdown();
     }
     accountDropdown.classList.toggle('open');
+    avatarBtn.classList.toggle('active-glow', accountDropdown.classList.contains('open'));
   });
 
   // Close dropdown when clicking outside
   document.addEventListener('click', (e) => {
     if (accountDropdown && !accountDropdown.contains(e.target) && e.target !== avatarBtn) {
       accountDropdown.classList.remove('open');
+      avatarBtn.classList.remove('active-glow');
     }
   });
 
@@ -265,6 +278,7 @@ async function initAvatar() {
     document.getElementById('account-name').textContent = 'Not signed in';
     document.getElementById('account-email').textContent = '';
     accountDropdown.classList.remove('open');
+    avatarBtn.classList.remove('active-glow');
   });
 
   // Load small avatar in chrome bar from cache

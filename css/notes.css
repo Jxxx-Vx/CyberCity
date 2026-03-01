@@ -105,17 +105,50 @@
   display: block;
 }
 
+/* ─── Tab scroll arrows ──────────────────────────────────────────────────── */
+
+.notes-tabs-arrow {
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: none;
+  color: var(--text-dim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s, color 0.15s;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.notes-tabs-arrow.visible {
+  opacity: 0.5;
+  pointer-events: auto;
+}
+
+.notes-tabs-arrow:hover {
+  opacity: 1;
+  color: var(--neon-cyan);
+}
+
+.notes-tabs-arrow svg {
+  width: 8px;
+  height: 12px;
+  display: block;
+}
+
 /* ─── Tab bar ────────────────────────────────────────────────────────────── */
 
 #notes-tabs {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 6px 0;
+  padding: 4px 2px 0;
   flex: 1;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  scroll-behavior: smooth;
 }
 
 #notes-tabs::-webkit-scrollbar { display: none; }

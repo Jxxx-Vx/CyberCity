@@ -41,6 +41,15 @@
   box-shadow: 0 0 12px rgba(0, 240, 255, 0.15), inset 0 0 8px rgba(0, 240, 255, 0.05);
 }
 
+.chrome-bar-btn.active-glow,
+.chrome-bar-avatar.active-glow {
+  border-color: rgba(0, 240, 255, 0.7);
+  box-shadow:
+    0 0 20px rgba(0, 240, 255, 0.4),
+    0 0 50px rgba(0, 240, 255, 0.15),
+    inset 0 0 15px rgba(0, 240, 255, 0.05);
+}
+
 .chrome-bar-btn:hover svg {
   fill: var(--neon-cyan);
 }
@@ -64,6 +73,11 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
+  border-color: rgba(0, 240, 255, 0.7);
+  box-shadow:
+    0 0 20px rgba(0, 240, 255, 0.4),
+    0 0 50px rgba(0, 240, 255, 0.15),
+    inset 0 0 15px rgba(0, 240, 255, 0.05);
 }
 
 /* Corner accents (matches .hud-box pattern) */
@@ -196,6 +210,11 @@
 
 #account-dropdown.open {
   display: flex;
+  border-color: rgba(0, 240, 255, 0.7);
+  box-shadow:
+    0 0 20px rgba(0, 240, 255, 0.4),
+    0 0 50px rgba(0, 240, 255, 0.15),
+    inset 0 0 15px rgba(0, 240, 255, 0.05);
 }
 
 /* Corner accents */

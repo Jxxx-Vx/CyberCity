@@ -120,7 +120,7 @@
           <span>Docs</span>
         </a>
       </div>
-      <a href="https://mail.google.com" class="chrome-bar-btn" title="Gmail">
+      <a href="https://mail.google.com" target="_blank" class="chrome-bar-btn" title="Gmail">
         <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
       </a>
     </div>
@@ -249,7 +249,13 @@
   <div id="notes-overlay">
     <div id="notes-panel">
       <div class="notes-header">
+        <button id="notes-tabs-left" class="notes-tabs-arrow left" aria-label="Scroll tabs left">
+          <svg viewBox="0 0 8 12"><path d="M6 1L1 6l5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+        </button>
         <div id="notes-tabs"></div>
+        <button id="notes-tabs-right" class="notes-tabs-arrow right" aria-label="Scroll tabs right">
+          <svg viewBox="0 0 8 12"><path d="M2 1l5 5-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+        </button>
         <button id="notes-close" class="notes-close-btn">
           <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
         </button>
