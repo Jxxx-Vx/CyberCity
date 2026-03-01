@@ -13,6 +13,9 @@ import { initTodos } from './todos.js';
 import { initAudioButton } from './audio.js';
 import { initWeather } from './weather.js';
 import { initNotes } from './notes.js';
+import { initAssistantVisual, setVisualState } from './ai-visual.js';
+import { initVoiceAssistant } from './ai-voice.js';
+import { executeCommand } from './commands.js';
 import { getSceneRefs } from './city.js';
 
 async function init() {
@@ -27,6 +30,7 @@ async function init() {
   startRendering();
   const { scene, camera } = getSceneRefs();
   initWeather(scene, camera);
+  initAssistantVisual(scene);
   initEffects();
 
   // Phase 3: Initialize UI
@@ -38,6 +42,25 @@ async function init() {
   initTodos();
   initNotes();
   initAudioButton();
+
+  // Voice assistant — wire speech recognition to command execution + orb visual
+  const vaIndicator = document.getElementById('va-indicator');
+  const vaStatus = document.getElementById('va-status');
+  initVoiceAssistant(executeCommand, (state) => {
+    setVisualState(state);
+    // Update HUD indicator
+    if (state === 'SPAWN' || state === 'LISTENING') {
+      vaIndicator.classList.add('active');
+      vaStatus.textContent = 'LISTENING';
+    } else if (state === 'PROCESSING') {
+      vaStatus.textContent = 'PROCESSING';
+    } else if (state === 'RESPONDING') {
+      vaStatus.textContent = 'EXECUTING';
+    } else if (state === 'DESPAWN' || state === 'NONE') {
+      vaIndicator.classList.remove('active');
+      vaStatus.textContent = '';
+    }
+  });
 
   // Staggered reveal of center HUD panels
   const panels = document.querySelectorAll('#hud-center > .hud-panel');

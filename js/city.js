@@ -7,6 +7,7 @@ import { EffectComposer } from '../lib/three/addons/postprocessing/EffectCompose
 import { RenderPass } from '../lib/three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../lib/three/addons/postprocessing/UnrealBloomPass.js';
 import { updateWeather } from './weather.js';
+import { updateAssistant } from './ai-visual.js';
 
 let renderer, scene, camera, composer, bloomPass, controls;
 let dirLight, ambientLight;
@@ -517,6 +518,7 @@ function animate(now) {
   }
 
   updateWeather(dt);
+  updateAssistant(dt);
   composer.render();
 }
 
