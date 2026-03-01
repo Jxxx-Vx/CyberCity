@@ -493,6 +493,22 @@ export function setFpsLimit(fps) {
   fpsInterval = 1000 / fps;
 }
 
+export function pauseRendering() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+    console.log('[NeoTab] Rendering paused');
+  }
+}
+
+export function resumeRendering() {
+  if (!rafId) {
+    lastFrameTime = 0;
+    rafId = requestAnimationFrame(animate);
+    console.log('[NeoTab] Rendering resumed');
+  }
+}
+
 export function getRenderedFrames() {
   const count = renderedFrames;
   renderedFrames = 0;

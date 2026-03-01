@@ -2,7 +2,7 @@
 // Orchestrates boot sequence -> scene init -> UI
 
 import { playBootSequence } from './boot.js';
-import { initCity, startRendering } from './city.js';
+import { initCity, startRendering, pauseRendering, resumeRendering } from './city.js';
 import { initHUD } from './hud.js';
 import { initSearch } from './search.js';
 import { initCursor } from './cursor.js';
@@ -30,7 +30,7 @@ async function init() {
   startRendering();
   const { scene, camera } = getSceneRefs();
   initWeather(scene, camera);
-  initAssistantVisual(scene);
+  initAssistantVisual(scene, camera);
   initEffects();
 
   // Phase 3: Initialize UI
@@ -358,6 +358,15 @@ function showAvatar(imgEl, url) {
   imgEl.src = url;
   imgEl.onload = () => imgEl.classList.add('loaded');
 }
+
+// Pause rendering when tab is hidden, resume when visible
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pauseRendering();
+  } else {
+    resumeRendering();
+  }
+});
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);

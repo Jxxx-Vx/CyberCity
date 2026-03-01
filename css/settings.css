@@ -67,7 +67,7 @@
 }
 
 #settings-wrapper.open #settings-panel {
-  max-height: 500px;
+  max-height: 600px;
   opacity: 1;
   padding: 12px;
   border-color: rgba(0, 240, 255, 0.7);
@@ -154,4 +154,30 @@
   border-radius: 50%;
   box-shadow: 0 0 6px var(--neon-cyan), 0 0 12px rgba(0, 240, 255, 0.3);
   cursor: none;
+}
+
+/* Text / password inputs */
+.setting-text {
+  width: 100%;
+  padding: 4px 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 2px;
+  color: var(--neon-cyan);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  outline: none;
+  cursor: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  box-sizing: border-box;
+}
+
+.setting-text::placeholder {
+  color: rgba(0, 240, 255, 0.25);
+}
+
+.setting-text:focus {
+  border-color: rgba(0, 240, 255, 0.6);
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.15);
 }

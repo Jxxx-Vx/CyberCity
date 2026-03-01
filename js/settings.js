@@ -12,10 +12,13 @@ const SETTINGS = [
   { id: 'fog-far',         label: 'Fog Dist',  min: 500, max: 5000, step: 100, default: 2700 },
   { id: 'emissive',        label: 'Emissive',  min: 0, max: 2,   step: 0.1, default: 0.4 },
   { id: 'fps-limit',       label: 'FPS Cap',   min: 10, max: 120, step: 5, default: 30 },
+  { id: 'elevenlabs-key',  label: 'ElevenLabs Key', type: 'password', default: '', placeholder: 'API key' },
+  { id: 'elevenlabs-voice', label: 'EL Voice ID',   type: 'text',     default: 'dXtC3XhB9GtPusIpNtQx', placeholder: 'Voice ID' },
 ];
 
 let refs = null;
 let cachedSliders = null;
+let cachedTexts = null;
 let saveDebounceTimer = null;
 
 export function initSettings() {
@@ -43,42 +46,61 @@ export function initSettings() {
     label.className = 'setting-label';
     label.textContent = s.label;
 
-    const value = document.createElement('span');
-    value.className = 'setting-value';
-    value.id = `val-${s.id}`;
-    value.textContent = formatValue(s, val);
-
     header.appendChild(label);
-    header.appendChild(value);
 
-    const slider = document.createElement('input');
-    slider.type = 'range';
-    slider.className = 'setting-slider';
-    slider.min = s.min;
-    slider.max = s.max;
-    slider.step = s.step;
-    slider.value = val;
-    slider.dataset.settingId = s.id;
+    if (s.type === 'text' || s.type === 'password') {
+      // Text / password input
+      const input = document.createElement('input');
+      input.type = s.type;
+      input.className = 'setting-text';
+      input.value = val;
+      input.dataset.settingId = s.id;
+      if (s.placeholder) input.placeholder = s.placeholder;
 
-    slider.addEventListener('input', (e) => {
-      const v = parseFloat(e.target.value);
-      value.textContent = formatValue(s, v);
-      applySetting(s.id, v);
-      // Debounce save to avoid querySelectorAll at 60Hz while dragging
-      clearTimeout(saveDebounceTimer);
-      saveDebounceTimer = setTimeout(saveAll, 300);
-    });
+      input.addEventListener('input', (e) => {
+        applySetting(s.id, e.target.value);
+        clearTimeout(saveDebounceTimer);
+        saveDebounceTimer = setTimeout(saveAll, 300);
+      });
 
-    row.appendChild(header);
-    row.appendChild(slider);
+      row.appendChild(header);
+      row.appendChild(input);
+    } else {
+      // Slider
+      const value = document.createElement('span');
+      value.className = 'setting-value';
+      value.id = `val-${s.id}`;
+      value.textContent = formatValue(s, val);
+      header.appendChild(value);
+
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.className = 'setting-slider';
+      slider.min = s.min;
+      slider.max = s.max;
+      slider.step = s.step;
+      slider.value = val;
+      slider.dataset.settingId = s.id;
+
+      slider.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        value.textContent = formatValue(s, v);
+        applySetting(s.id, v);
+        clearTimeout(saveDebounceTimer);
+        saveDebounceTimer = setTimeout(saveAll, 300);
+      });
+
+      row.appendChild(header);
+      row.appendChild(slider);
+    }
+
     container.appendChild(row);
-
-    // Apply saved value on init
     applySetting(s.id, val);
   }
 
-  // Cache slider elements for saveAll (avoids querySelectorAll on each save)
+  // Cache elements for saveAll
   cachedSliders = container.querySelectorAll('.setting-slider');
+  cachedTexts = container.querySelectorAll('.setting-text');
 }
 
 function formatValue(setting, val) {
@@ -130,11 +152,22 @@ function loadSaved() {
 
 function saveAll() {
   const sliders = cachedSliders || document.querySelectorAll('.setting-slider');
+  const texts = cachedTexts || document.querySelectorAll('.setting-text');
   const data = {};
   sliders.forEach(s => {
     data[s.dataset.settingId] = parseFloat(s.value);
   });
+  texts.forEach(t => {
+    data[t.dataset.settingId] = t.value;
+  });
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch { /* ignore */ }
+}
+
+// Expose settings reader for other modules
+export function getSetting(id) {
+  const saved = loadSaved();
+  const def = SETTINGS.find(s => s.id === id);
+  return saved[id] !== undefined ? saved[id] : (def ? def.default : '');
 }

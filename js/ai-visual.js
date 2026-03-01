@@ -5,22 +5,27 @@ import * as THREE from '../lib/three/three.module.min.js';
 
 // ─── Constants ──────────────────────────────────────────────────────────────────
 
-const ORB_POS = new THREE.Vector3(-120, 80, -50); // Left side of camera view
-const CORE_RADIUS = 3;
-const SHELL_RADIUS = 4.5;
+// Camera-local offset: X = left/right, Y = up/down, Z = forward (negative = in front)
+const CAMERA_OFFSET = new THREE.Vector3(0, 20, -80);
+const CORE_RADIUS = 6;
+const SHELL_RADIUS = 9;
 const FRAGMENT_COUNT = 8;
-const FRAGMENT_RADIUS = 0.4;
+const FRAGMENT_RADIUS = 0.8;
 const SPAWN_DURATION = 0.6;   // seconds
 const DESPAWN_DURATION = 0.5;
 
 // State colors
-const COLOR_CYAN = new THREE.Color(0x00f0ff);
-const COLOR_MAGENTA = new THREE.Color(0xff00aa);
-const COLOR_WHITE = new THREE.Color(0xffffff);
+const COLOR_CYAN = new THREE.Color(0x00bbcc);
+const COLOR_MAGENTA = new THREE.Color(0xcc0077);
+const COLOR_WHITE = new THREE.Color(0xddeeff);
+
+// Reusable vector for position calculations
+const tmpVec = new THREE.Vector3();
 
 // ─── Module state ───────────────────────────────────────────────────────────────
 
 let sceneRef = null;
+let cameraRef = null;
 let orbGroup = null;       // THREE.Group holding core + shell
 let coreMesh = null;
 let shellMesh = null;
@@ -36,8 +41,9 @@ let fragmentMat = null;
 
 // ─── Init ───────────────────────────────────────────────────────────────────────
 
-export function initAssistantVisual(scene) {
+export function initAssistantVisual(scene, camera) {
   sceneRef = scene;
+  cameraRef = camera;
 
   // Core material — emissive cyan, additive
   coreMat = new THREE.MeshBasicMaterial({
@@ -69,7 +75,6 @@ export function initAssistantVisual(scene) {
 
   // Build orb group (hidden initially)
   orbGroup = new THREE.Group();
-  orbGroup.position.copy(ORB_POS);
   orbGroup.visible = false;
 
   const coreGeo = new THREE.IcosahedronGeometry(CORE_RADIUS, 1);
@@ -87,7 +92,7 @@ export function initAssistantVisual(scene) {
     // Scattered origin positions (random sphere around center)
     const angle1 = (i / FRAGMENT_COUNT) * Math.PI * 2;
     const angle2 = (Math.random() - 0.5) * Math.PI;
-    const dist = 15 + Math.random() * 10;
+    const dist = 100 + Math.random() * 15;
     const origin = new THREE.Vector3(
       Math.cos(angle1) * Math.cos(angle2) * dist,
       Math.sin(angle2) * dist,
@@ -118,7 +123,7 @@ export function setVisualState(state) {
     orbGroup.visible = true;
     coreMat.opacity = 0;
     shellMat.opacity = 0;
-    fragmentMat.opacity = 0.8;
+    fragmentMat.opacity = 0.2;
     coreMesh.scale.setScalar(0.1);
     shellMesh.scale.setScalar(0.1);
     // Reset fragments to origin
@@ -135,8 +140,8 @@ export function setVisualState(state) {
   if (state === 'LISTENING') {
     // Transition from spawn — fragments hide, core/shell fully visible
     for (const f of fragments) f.mesh.visible = false;
-    coreMat.opacity = 0.9;
-    shellMat.opacity = 0.3;
+    coreMat.opacity = 0.25;
+    shellMat.opacity = 0.08;
     coreMesh.scale.setScalar(1);
     shellMesh.scale.setScalar(1);
   }
@@ -149,6 +154,12 @@ export function setVisualState(state) {
 
 export function updateAssistant(delta) {
   if (currentState === 'NONE') return;
+
+  // Track camera — orb stays fixed in screen-space
+  if (cameraRef) {
+    tmpVec.copy(CAMERA_OFFSET).applyMatrix4(cameraRef.matrixWorld);
+    orbGroup.position.copy(tmpVec);
+  }
 
   stateTime += delta;
   pulsePhase += delta;
@@ -182,14 +193,14 @@ function updateSpawn(delta) {
   for (const f of fragments) {
     f.mesh.position.lerpVectors(f.originPos, f.targetPos, ease);
   }
-  fragmentMat.opacity = 0.8 * (1 - progress * 0.5);
+  fragmentMat.opacity = 0.2 * (1 - progress * 0.5);
 
   // Core + shell grow in
   const scale = ease;
   coreMesh.scale.setScalar(scale);
   shellMesh.scale.setScalar(scale);
-  coreMat.opacity = ease * 0.9;
-  shellMat.opacity = ease * 0.3;
+  coreMat.opacity = ease * 0.25;
+  shellMat.opacity = ease * 0.08;
 
   // Auto-transition to LISTENING when spawn completes
   if (progress >= 1) {
@@ -198,8 +209,8 @@ function updateSpawn(delta) {
 }
 
 function updateListening(delta) {
-  // Faster pulse, brighter
-  const pulse = 0.85 + Math.sin(pulsePhase * 6) * 0.15;
+  // Soft pulse
+  const pulse = 0.22 + Math.sin(pulsePhase * 6) * 0.05;
   coreMat.opacity = pulse;
   coreMat.color.copy(COLOR_CYAN);
 
@@ -218,7 +229,7 @@ function updateProcessing(delta) {
   coreMat.color.copy(COLOR_CYAN).lerp(COLOR_MAGENTA, blend * 0.6);
 
   // Moderate pulse
-  const pulse = 0.7 + Math.sin(pulsePhase * 4) * 0.2;
+  const pulse = 0.18 + Math.sin(pulsePhase * 4) * 0.06;
   coreMat.opacity = pulse;
 
   // Faster rotation
@@ -229,9 +240,9 @@ function updateProcessing(delta) {
 function updateResponding(delta) {
   // Strong glow spike that fades
   const spike = Math.max(0, 1 - stateTime / 0.8);
-  coreMat.opacity = 0.6 + spike * 0.4;
-  coreMat.color.copy(COLOR_CYAN).lerp(COLOR_WHITE, spike * 0.5);
-  shellMat.opacity = 0.2 + spike * 0.4;
+  coreMat.opacity = 0.18 + spike * 0.12;
+  coreMat.color.copy(COLOR_CYAN).lerp(COLOR_WHITE, spike * 0.12);
+  shellMat.opacity = 0.06 + spike * 0.08;
 
   // Scale pulse
   const scale = 1.0 + spike * 0.15;
@@ -257,9 +268,9 @@ function updateDespawn(delta) {
 
   // Fade everything out
   const fade = 1 - ease;
-  coreMat.opacity = fade * 0.9;
-  shellMat.opacity = fade * 0.3;
-  fragmentMat.opacity = fade * 0.8;
+  coreMat.opacity = fade * 0.25;
+  shellMat.opacity = fade * 0.08;
+  fragmentMat.opacity = fade * 0.2;
 
   // Shrink core + shell
   const scale = fade;

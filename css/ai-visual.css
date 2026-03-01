@@ -8,9 +8,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  pointer-events: none;
-  opacity: 0;
+  pointer-events: auto;
+  cursor: none;
+  opacity: 1;
   transition: opacity 0.3s;
+}
+
+#va-indicator:hover .va-mic-icon {
+  border-color: rgba(0, 240, 255, 0.6);
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.25);
 }
 
 #va-indicator.active {
@@ -48,11 +54,14 @@
 
 .va-status-text {
   font-family: 'Share Tech Mono', monospace;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1px;
   color: var(--neon-cyan);
   text-shadow: 0 0 6px rgba(0, 240, 255, 0.4);
-  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 400px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @keyframes va-pulse {
