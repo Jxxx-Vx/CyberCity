@@ -1,0 +1,61 @@
+/* ai-visual.css — Voice assistant HUD indicator */
+
+#va-indicator {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#va-indicator.active {
+  opacity: 1;
+}
+
+.va-mic-icon {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 50%;
+  backdrop-filter: blur(6px);
+}
+
+#va-indicator.active .va-mic-icon {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.4), 0 0 30px rgba(0, 240, 255, 0.15);
+  animation: va-pulse 1s ease-in-out infinite;
+}
+
+.va-mic-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: var(--text-dim);
+  transition: fill 0.2s;
+}
+
+#va-indicator.active .va-mic-icon svg {
+  fill: var(--neon-cyan);
+}
+
+.va-status-text {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.4);
+  text-transform: uppercase;
+}
+
+@keyframes va-pulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(0, 240, 255, 0.4), 0 0 30px rgba(0, 240, 255, 0.15); }
+  50% { box-shadow: 0 0 20px rgba(0, 240, 255, 0.6), 0 0 40px rgba(0, 240, 255, 0.25); }
+}
