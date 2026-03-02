@@ -1,6 +1,7 @@
 // ai-voice.js — Conversational voice assistant with continuous listening
 
 import { getSetting } from './settings.js';
+import { startSession, endSession, trackCommand, getGreeting, getFarewell, buildResponse } from './ai-personality.js';
 
 let recognition = null;
 let isListening = false;
@@ -12,48 +13,6 @@ let micLabel = 'Default';
 let pendingIntents = [];   // queued commands to execute on dismiss
 let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
-
-// ─── Randomized Greetings / Farewells ────────────────────────────────────────
-
-const GREETINGS = [
-  'Hey, what do you need?',
-  'Go ahead, I\'m listening.',
-  'At your service.',
-  'What can I do for you?',
-  'Talk to me.',
-  'I\'m here. What\'s up?',
-  'Ready when you are.',
-  'Alright, what\'s the plan?',
-  'Hey. Make it quick, I was napping.',
-  'You rang?',
-  'Reporting for duty.',
-  'What\'s on your mind?',
-  'Hit me.',
-  'Standing by. What do you need?',
-  'I\'m all ears. Well, technically no ears, but go ahead.',
-];
-
-const FAREWELLS = [
-  'See ya.',
-  'Later.',
-  'Peace out.',
-  'Catch you later.',
-  'Going dark.',
-  'Signing off.',
-  'Until next time.',
-  'Alright, I\'m out.',
-  'Don\'t miss me too much.',
-  'Back to sleep. Wake me if you need me.',
-  'Disappearing in 3, 2, 1.',
-  'Roger that. Going quiet.',
-  'Cool. I\'ll be around.',
-  'Adios.',
-  'I was getting bored anyway.',
-];
-
-function randomLine(lines) {
-  return lines[Math.floor(Math.random() * lines.length)];
-}
 
 // ─── TTS ─────────────────────────────────────────────────────────────────────
 
@@ -219,11 +178,12 @@ async function startConversation() {
     document.activeElement.blur();
   }
 
+  startSession();
   setVisualStateFn('SPAWN');
   showTranscript(`MIC: ${micLabel}`);
 
   // Greet then start listening
-  await speak(randomLine(GREETINGS));
+  await speak(getGreeting());
   setVisualStateFn('LISTENING');
   try {
     recognition.start();
@@ -234,6 +194,7 @@ function endConversation() {
   conversationActive = false;
   isListening = false;
   try { recognition.stop(); } catch { /* already stopped */ }
+  endSession();
   pendingIntents = [];
   setVisualStateFn('DESPAWN');
 }
@@ -252,10 +213,11 @@ async function handleUtterance(text) {
   // Try to parse as a command
   const intent = parseIntent(text);
   if (intent) {
-    const response = buildResponse(intent);
+    trackCommand();
+    const response = buildResponse(intent.type, intent.args);
     setVisualStateFn('RESPONDING');
     await Promise.all([
-      speak(`Got it. ${response}`),
+      speak(response),
       runCommandFn(intent.command),
     ]);
     // Stay in LISTENING for more commands
@@ -282,8 +244,9 @@ async function dismissConversation() {
   isListening = false;
   try { recognition.stop(); } catch { /* already stopped */ }
 
+  endSession();
   setVisualStateFn('RESPONDING');
-  await speak(randomLine(FAREWELLS));
+  await speak(getFarewell());
   setTimeout(() => setVisualStateFn('DESPAWN'), 400);
 }
 
@@ -295,34 +258,6 @@ function showTranscript(text) {
   el.textContent = text;
   clearTimeout(showTranscript._timer);
   showTranscript._timer = setTimeout(() => { el.textContent = ''; }, 5000);
-}
-
-// ─── Response Generation ─────────────────────────────────────────────────────
-
-function buildResponse(intent) {
-  const cmd = intent.command;
-
-  if (cmd.startsWith('/weather ')) {
-    const mode = cmd.replace('/weather ', '');
-    return `Setting weather to ${mode}`;
-  }
-  if (cmd.startsWith('/todo ')) {
-    const item = cmd.replace('/todo ', '');
-    return `Added ${item} to your to-do list`;
-  }
-  if (cmd.startsWith('/timer ')) {
-    const mins = cmd.replace('/timer ', '');
-    return `Setting a timer for ${mins} minutes`;
-  }
-  if (cmd.startsWith('/pomodoro ')) {
-    const mins = cmd.replace('/pomodoro ', '');
-    return `Starting a ${mins} minute focus session`;
-  }
-  if (cmd === '/pause') return 'Pausing';
-  if (cmd === '/resume') return 'Resuming';
-  if (cmd === '/notes') return 'Opening your notes';
-
-  return 'Done';
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -343,7 +278,7 @@ function parseIntent(text) {
   const weatherModes = ['heavy rain', 'light rain', 'apocalypse anarchy', 'apocalypse', 'rain', 'snow', 'clear', 'night', 'day'];
   for (const mode of weatherModes) {
     if (t.includes(mode)) {
-      return { command: `/weather ${mode}` };
+      return { command: `/weather ${mode}`, type: 'weather', args: { mode } };
     }
   }
 
@@ -363,7 +298,7 @@ function parseIntent(text) {
     const m = t.match(re);
     if (m) {
       const item = formatTodoItem(m[1]);
-      return { command: `/todo ${item}` };
+      return { command: `/todo ${item}`, type: 'todo', args: { item } };
     }
   }
 
@@ -371,29 +306,29 @@ function parseIntent(text) {
   if (/timer|countdown/.test(t)) {
     const num = t.match(/(\d+)/);
     const minutes = num ? parseInt(num[1], 10) : 5;
-    return { command: `/timer ${minutes}` };
+    return { command: `/timer ${minutes}`, type: 'timer', args: { minutes } };
   }
 
   // Pomodoro — "focus for 45 minutes", "start focus mode", "pomodoro"
   if (/focus|pomodoro/.test(t)) {
     const num = t.match(/(\d+)/);
     const minutes = num ? parseInt(num[1], 10) : 25;
-    return { command: `/pomodoro ${minutes}` };
+    return { command: `/pomodoro ${minutes}`, type: 'pomodoro', args: { minutes } };
   }
 
   // Pause
   if (/\b(pause|freeze)\b/.test(t)) {
-    return { command: '/pause' };
+    return { command: '/pause', type: 'pause', args: {} };
   }
 
   // Resume
   if (/\b(resume|unpause|unfreeze)\b/.test(t)) {
-    return { command: '/resume' };
+    return { command: '/resume', type: 'resume', args: {} };
   }
 
   // Notes
   if (/\b(notes|scratchpad|notepad)\b/.test(t)) {
-    return { command: '/notes' };
+    return { command: '/notes', type: 'notes', args: {} };
   }
 
   return null;
