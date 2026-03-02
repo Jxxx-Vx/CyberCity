@@ -46,14 +46,17 @@ function readContext() {
   return { hour, battery, todoCount, weather, sessionMinutes, commandCount };
 }
 
-// Keep battery level cached (Battery API is async)
-let _cachedBattery = 1;
+// Default to 100 so battery remarks don't fire before the API resolves
+let _cachedBattery = 100;
+let _batteryPolled = false;
 
 function pollBattery() {
+  if (_batteryPolled) return;
+  _batteryPolled = true;
   if (navigator.getBattery) {
     navigator.getBattery().then(batt => {
-      _cachedBattery = batt.level;
-      batt.addEventListener('levelchange', () => { _cachedBattery = batt.level; });
+      _cachedBattery = Math.round(batt.level * 100);
+      batt.addEventListener('levelchange', () => { _cachedBattery = Math.round(batt.level * 100); });
     }).catch(() => {});
   }
 }
@@ -79,9 +82,8 @@ function evaluateMood() {
     return;
   }
 
-  // BORED is set on endSession() if dismissed quickly with no commands
-  // If we're here and already bored, stay bored
-  if (currentMood === MOODS.BORED) return;
+  // BORED carries from endSession() but only within 60s — stale boredom decays
+  if (currentMood === MOODS.BORED && lastDismissTime > 0 && (Date.now() - lastDismissTime) < 60000) return;
 
   currentMood = MOODS.NEUTRAL;
 }
@@ -376,9 +378,9 @@ const CONTEXTUAL_REMARKS = [
   { text: 'Burning the midnight oil, I see.',
     condition: ctx => ctx.hour === 0 || ctx.hour === 23 },
   { text: 'Battery at {battery}%. We\'re both running on fumes.',
-    condition: ctx => ctx.battery < 0.2 },
+    condition: ctx => ctx.battery < 20 },
   { text: 'Your battery is at {battery}%. Might want to plug in before we both die.',
-    condition: ctx => ctx.battery < 0.1 },
+    condition: ctx => ctx.battery < 10 },
   { text: 'You\'ve got {todoCount} todos and counting. Ambitious.',
     condition: ctx => ctx.todoCount >= 8 },
   { text: '{todoCount} active tasks. At what point do we call it a crisis?',
@@ -392,7 +394,7 @@ const CONTEXTUAL_REMARKS = [
   { text: 'Snow outside. Well, pixel snow. Still counts.',
     condition: ctx => ctx.weather === 'snow' },
   { text: 'Nice and clear out there. A rare calm in the neon storm.',
-    condition: ctx => ctx.weather === 'clear' },
+    condition: ctx => ctx.weather === 'clear' && ctx.sessionMinutes >= 5 },
   { text: 'Light drizzle vibes. Very atmospheric.',
     condition: ctx => ctx.weather === 'light-rain' },
 ];
@@ -408,7 +410,7 @@ function substitute(template, args, ctx) {
     .replace(/\{hour\}/g, String(ctx.hour))
     .replace(/\{weather\}/g, ctx.weather)
     .replace(/\{sessionMinutes\}/g, String(ctx.sessionMinutes))
-    .replace(/\{battery\}/g, String(Math.round(ctx.battery * 100)));
+    .replace(/\{battery\}/g, String(ctx.battery));
 }
 
 // ─── Random Helpers ─────────────────────────────────────────────────────────
