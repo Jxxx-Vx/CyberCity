@@ -10,7 +10,6 @@ let setVisualStateFn = null;
 let micLabel = 'Default';
 
 // Conversation state
-let pendingIntents = [];   // queued commands to execute on dismiss
 let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
 
@@ -171,7 +170,6 @@ async function startConversation() {
   if (conversationActive) return;
   conversationActive = true;
   isListening = true;
-  pendingIntents = [];
 
   // Blur search input if focused
   if (document.activeElement?.id === 'search-input') {
@@ -194,8 +192,6 @@ function endConversation() {
   conversationActive = false;
   isListening = false;
   try { recognition.stop(); } catch { /* already stopped */ }
-  endSession();
-  pendingIntents = [];
   setVisualStateFn('DESPAWN');
 }
 
@@ -228,7 +224,7 @@ async function handleUtterance(text) {
     const now = Date.now();
     if (now - lastMissTime > 4000) {
       lastMissTime = now;
-      await speak("I didn't catch that, try again");
+      await speak(buildResponse('unknown', {}));
     }
     setVisualStateFn('LISTENING');
     showTranscript('Listening...');
