@@ -12,13 +12,25 @@ const SETTINGS = [
   { id: 'fog-far',         label: 'Fog Dist',  min: 500, max: 5000, step: 100, default: 2700 },
   { id: 'emissive',        label: 'Emissive',  min: 0, max: 2,   step: 0.1, default: 0.4 },
   { id: 'fps-limit',       label: 'FPS Cap',   min: 10, max: 120, step: 5, default: 30 },
+  { id: 'elevenlabs-enabled', label: 'ElevenLabs TTS', type: 'toggle', default: true },
   { id: 'elevenlabs-key',  label: 'ElevenLabs Key', type: 'password', default: '', placeholder: 'API key' },
   { id: 'elevenlabs-voice', label: 'EL Voice ID',   type: 'text',     default: 'dXtC3XhB9GtPusIpNtQx', placeholder: 'Voice ID' },
+  { id: 'fallback-voice', label: 'Fallback Voice', type: 'select', default: 'Google US English',
+    getOptions() {
+      const voices = window.speechSynthesis?.getVoices() || [];
+      return voices.map(v => ({ value: v.name, label: `${v.name} (${v.lang})` }));
+    }
+  },
+  { id: 'voice-rate',    label: 'Voice Speed',  min: 0.5, max: 2,   step: 0.05, default: 0.85 },
+  { id: 'voice-pitch',   label: 'Voice Pitch',  min: 0.5, max: 2,   step: 0.05, default: 1.15 },
+  { id: 'voice-volume',  label: 'Voice Volume', min: 0,   max: 1,   step: 0.05, default: 0.6 },
 ];
 
 let refs = null;
 let cachedSliders = null;
 let cachedTexts = null;
+let cachedToggles = null;
+let cachedSelects = null;
 let saveDebounceTimer = null;
 
 export function initSettings() {
@@ -48,7 +60,32 @@ export function initSettings() {
 
     header.appendChild(label);
 
-    if (s.type === 'text' || s.type === 'password') {
+    if (s.type === 'toggle') {
+      // Toggle switch
+      const toggle = document.createElement('label');
+      toggle.className = 'setting-toggle';
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = 'setting-checkbox';
+      checkbox.checked = !!val;
+      checkbox.dataset.settingId = s.id;
+
+      const track = document.createElement('span');
+      track.className = 'toggle-track';
+
+      toggle.appendChild(checkbox);
+      toggle.appendChild(track);
+
+      checkbox.addEventListener('change', (e) => {
+        applySetting(s.id, e.target.checked);
+        clearTimeout(saveDebounceTimer);
+        saveDebounceTimer = setTimeout(saveAll, 300);
+      });
+
+      header.appendChild(toggle);
+      row.appendChild(header);
+    } else if (s.type === 'text' || s.type === 'password') {
       // Text / password input
       const input = document.createElement('input');
       input.type = s.type;
@@ -65,6 +102,38 @@ export function initSettings() {
 
       row.appendChild(header);
       row.appendChild(input);
+    } else if (s.type === 'select') {
+      const select = document.createElement('select');
+      select.className = 'setting-select';
+      select.dataset.settingId = s.id;
+
+      const populate = () => {
+        const opts = s.getOptions ? s.getOptions() : [];
+        select.innerHTML = '';
+        for (const o of opts) {
+          const opt = document.createElement('option');
+          opt.value = o.value;
+          opt.textContent = o.label;
+          select.appendChild(opt);
+        }
+        const sv = saved[s.id] !== undefined ? saved[s.id] : s.default;
+        if ([...select.options].some(o => o.value === sv)) select.value = sv;
+      };
+      populate();
+
+      // Re-populate when browser voices load async
+      if (s.id === 'fallback-voice' && window.speechSynthesis) {
+        window.speechSynthesis.addEventListener('voiceschanged', populate);
+      }
+
+      select.addEventListener('change', (e) => {
+        applySetting(s.id, e.target.value);
+        clearTimeout(saveDebounceTimer);
+        saveDebounceTimer = setTimeout(saveAll, 300);
+      });
+
+      row.appendChild(header);
+      row.appendChild(select);
     } else {
       // Slider
       const value = document.createElement('span');
@@ -101,6 +170,8 @@ export function initSettings() {
   // Cache elements for saveAll
   cachedSliders = container.querySelectorAll('.setting-slider');
   cachedTexts = container.querySelectorAll('.setting-text');
+  cachedToggles = container.querySelectorAll('.setting-checkbox');
+  cachedSelects = container.querySelectorAll('.setting-select');
 }
 
 function formatValue(setting, val) {
@@ -153,12 +224,20 @@ function loadSaved() {
 function saveAll() {
   const sliders = cachedSliders || document.querySelectorAll('.setting-slider');
   const texts = cachedTexts || document.querySelectorAll('.setting-text');
+  const toggles = cachedToggles || document.querySelectorAll('.setting-checkbox');
   const data = {};
   sliders.forEach(s => {
     data[s.dataset.settingId] = parseFloat(s.value);
   });
   texts.forEach(t => {
     data[t.dataset.settingId] = t.value;
+  });
+  toggles.forEach(t => {
+    data[t.dataset.settingId] = t.checked;
+  });
+  const selects = cachedSelects || document.querySelectorAll('.setting-select');
+  selects.forEach(s => {
+    data[s.dataset.settingId] = s.value;
   });
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));

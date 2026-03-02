@@ -9,6 +9,7 @@ import { pauseHUD, resumeHUD } from './hud.js';
 import { pauseEffects, resumeEffects } from './effects.js';
 import { pauseStocks, resumeStocks } from './stocks.js';
 import { pauseCursor, resumeCursor } from './cursor.js';
+import { pauseVisual, resumeVisual } from './ai-visual.js';
 import { toggleNotes } from './notes.js';
 
 const SHORTEN_API = 'https://is.gd/create.php?format=simple&url=';
@@ -292,6 +293,7 @@ function handlePause() {
   pauseHUD();
   pauseEffects();
   pauseStocks();
+  pauseVisual();
   document.body.classList.add('paused');
   return { action: 'success', message: 'ALL SYSTEMS FROZEN' };
 }
@@ -320,6 +322,7 @@ function handleResume() {
   resumeHUD();
   resumeEffects();
   resumeStocks();
+  resumeVisual();
   return { action: 'success', message: 'ALL SYSTEMS RESUMED' };
 }
 

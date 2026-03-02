@@ -1,7 +1,6 @@
 // ai-voice.js — Conversational voice assistant with continuous listening
 
 import { getSetting } from './settings.js';
-import { startSession, endSession, trackCommand, getGreeting, getFarewell, buildResponse } from './ai-personality.js';
 
 let recognition = null;
 let isListening = false;
@@ -10,19 +9,77 @@ let setVisualStateFn = null;
 let micLabel = 'Default';
 
 // Conversation state
+let pendingIntents = [];   // queued commands to execute on dismiss
 let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
+
+// ─── Randomized Greetings / Farewells ────────────────────────────────────────
+
+const GREETINGS = [
+  'Hey, what do you need?',
+  'Go ahead, I\'m listening.',
+  'At your service.',
+  'What can I do for you?',
+  'Talk to me.',
+  'I\'m here. What\'s up?',
+  'Ready when you are.',
+  'Alright, what\'s the plan?',
+  'Hey. Make it quick, I was napping.',
+  'You rang?',
+  'Reporting for duty.',
+  'What\'s on your mind?',
+  'Hit me.',
+  'Standing by. What do you need?',
+  'I\'m all ears. Well, technically no ears, but go ahead.',
+];
+
+const FAREWELLS = [
+  'See ya.',
+  'Later.',
+  'Peace out.',
+  'Catch you later.',
+  'Going dark.',
+  'Signing off.',
+  'Until next time.',
+  'Alright, I\'m out.',
+  'Don\'t miss me too much.',
+  'Back to sleep. Wake me if you need me.',
+  'Disappearing in 3, 2, 1.',
+  'Roger that. Going quiet.',
+  'Cool. I\'ll be around.',
+  'Adios.',
+  'I was getting bored anyway.',
+];
+
+function randomLine(lines) {
+  return lines[Math.floor(Math.random() * lines.length)];
+}
 
 // ─── TTS ─────────────────────────────────────────────────────────────────────
 
 // Fallback voice for built-in speechSynthesis
-const FALLBACK_VOICE = 'Google UK English Male';
+const FALLBACK_VOICE = 'Google US English';
+let cachedVoice = null;
+
+// Pre-load voices (Chrome loads them async)
+function loadVoices() {
+  const synth = window.speechSynthesis;
+  if (!synth) return;
+  const voices = synth.getVoices();
+  cachedVoice = voices.find(v => v.name === FALLBACK_VOICE)
+    || voices.find(v => v.name.includes('Google') && v.lang.startsWith('en'));
+}
+if (window.speechSynthesis) {
+  loadVoices();
+  window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+}
 
 async function speak(text) {
   showTranscript(text);
 
-  // Try ElevenLabs first
-  const apiKey = getSetting('elevenlabs-key');
+  // Try ElevenLabs first (if enabled)
+  const elEnabled = getSetting('elevenlabs-enabled');
+  const apiKey = elEnabled ? getSetting('elevenlabs-key') : '';
   const voiceId = getSetting('elevenlabs-voice') || 'EXAVITQu4vr4xnSDxMaL';
 
   if (apiKey) {
@@ -53,7 +110,7 @@ function speakElevenLabs(text, apiKey, voiceId) {
           voice_settings: {
             stability: 0.8,
             similarity_boost: 0.5,
-            speed: 0.85,
+            speed: 0.80,
           },
         }),
       });
@@ -83,13 +140,14 @@ function speakBrowser(text) {
     if (!synth) { resolve(); return; }
     synth.cancel();
     const utter = new SpeechSynthesisUtterance(text);
+    // Use voice from settings, fall back to cached default
+    const preferred = getSetting('fallback-voice');
     const voices = synth.getVoices();
-    const match = voices.find(v => v.name === FALLBACK_VOICE)
-      || voices.find(v => v.name.includes('Google') && v.lang.startsWith('en'));
-    if (match) utter.voice = match;
-    utter.rate = 1.05;
-    utter.pitch = 0.95;
-    utter.volume = 0.8;
+    const voice = (preferred && voices.find(v => v.name === preferred)) || cachedVoice;
+    if (voice) utter.voice = voice;
+    utter.rate = getSetting('voice-rate');
+    utter.pitch = getSetting('voice-pitch');
+    utter.volume = getSetting('voice-volume');
     utter.onend = resolve;
     utter.onerror = resolve;
     synth.speak(utter);
@@ -170,18 +228,18 @@ async function startConversation() {
   if (conversationActive) return;
   conversationActive = true;
   isListening = true;
+  pendingIntents = [];
 
   // Blur search input if focused
   if (document.activeElement?.id === 'search-input') {
     document.activeElement.blur();
   }
 
-  startSession();
   setVisualStateFn('SPAWN');
   showTranscript(`MIC: ${micLabel}`);
 
   // Greet then start listening
-  await speak(getGreeting());
+  await speak(randomLine(GREETINGS));
   setVisualStateFn('LISTENING');
   try {
     recognition.start();
@@ -192,6 +250,7 @@ function endConversation() {
   conversationActive = false;
   isListening = false;
   try { recognition.stop(); } catch { /* already stopped */ }
+  pendingIntents = [];
   setVisualStateFn('DESPAWN');
 }
 
@@ -209,11 +268,10 @@ async function handleUtterance(text) {
   // Try to parse as a command
   const intent = parseIntent(text);
   if (intent) {
-    trackCommand();
-    const response = buildResponse(intent.type, intent.args);
+    const response = buildResponse(intent);
     setVisualStateFn('RESPONDING');
     await Promise.all([
-      speak(response),
+      speak(`Got it. ${response}`),
       runCommandFn(intent.command),
     ]);
     // Stay in LISTENING for more commands
@@ -224,7 +282,8 @@ async function handleUtterance(text) {
     const now = Date.now();
     if (now - lastMissTime > 4000) {
       lastMissTime = now;
-      await speak(buildResponse('unknown', {}));
+      setVisualStateFn('RESPONDING');
+      await speak("I didn't catch that, try again");
     }
     setVisualStateFn('LISTENING');
     showTranscript('Listening...');
@@ -240,9 +299,8 @@ async function dismissConversation() {
   isListening = false;
   try { recognition.stop(); } catch { /* already stopped */ }
 
-  endSession();
   setVisualStateFn('RESPONDING');
-  await speak(getFarewell());
+  await speak(randomLine(FAREWELLS));
   setTimeout(() => setVisualStateFn('DESPAWN'), 400);
 }
 
@@ -254,6 +312,34 @@ function showTranscript(text) {
   el.textContent = text;
   clearTimeout(showTranscript._timer);
   showTranscript._timer = setTimeout(() => { el.textContent = ''; }, 5000);
+}
+
+// ─── Response Generation ─────────────────────────────────────────────────────
+
+function buildResponse(intent) {
+  const cmd = intent.command;
+
+  if (cmd.startsWith('/weather ')) {
+    const mode = cmd.replace('/weather ', '');
+    return `Setting weather to ${mode}`;
+  }
+  if (cmd.startsWith('/todo ')) {
+    const item = cmd.replace('/todo ', '');
+    return `Added ${item} to your to-do list`;
+  }
+  if (cmd.startsWith('/timer ')) {
+    const mins = cmd.replace('/timer ', '');
+    return `Setting a timer for ${mins} minutes`;
+  }
+  if (cmd.startsWith('/pomodoro ')) {
+    const mins = cmd.replace('/pomodoro ', '');
+    return `Starting a ${mins} minute focus session`;
+  }
+  if (cmd === '/pause') return 'Pausing';
+  if (cmd === '/resume') return 'Resuming';
+  if (cmd === '/notes') return 'Opening your notes';
+
+  return 'Done';
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -274,7 +360,7 @@ function parseIntent(text) {
   const weatherModes = ['heavy rain', 'light rain', 'apocalypse anarchy', 'apocalypse', 'rain', 'snow', 'clear', 'night', 'day'];
   for (const mode of weatherModes) {
     if (t.includes(mode)) {
-      return { command: `/weather ${mode}`, type: 'weather', args: { mode } };
+      return { command: `/weather ${mode}` };
     }
   }
 
@@ -294,7 +380,7 @@ function parseIntent(text) {
     const m = t.match(re);
     if (m) {
       const item = formatTodoItem(m[1]);
-      return { command: `/todo ${item}`, type: 'todo', args: { item } };
+      return { command: `/todo ${item}` };
     }
   }
 
@@ -302,29 +388,29 @@ function parseIntent(text) {
   if (/timer|countdown/.test(t)) {
     const num = t.match(/(\d+)/);
     const minutes = num ? parseInt(num[1], 10) : 5;
-    return { command: `/timer ${minutes}`, type: 'timer', args: { minutes } };
+    return { command: `/timer ${minutes}` };
   }
 
   // Pomodoro — "focus for 45 minutes", "start focus mode", "pomodoro"
   if (/focus|pomodoro/.test(t)) {
     const num = t.match(/(\d+)/);
     const minutes = num ? parseInt(num[1], 10) : 25;
-    return { command: `/pomodoro ${minutes}`, type: 'pomodoro', args: { minutes } };
+    return { command: `/pomodoro ${minutes}` };
   }
 
   // Pause
   if (/\b(pause|freeze)\b/.test(t)) {
-    return { command: '/pause', type: 'pause', args: {} };
+    return { command: '/pause' };
   }
 
   // Resume
   if (/\b(resume|unpause|unfreeze)\b/.test(t)) {
-    return { command: '/resume', type: 'resume', args: {} };
+    return { command: '/resume' };
   }
 
   // Notes
   if (/\b(notes|scratchpad|notepad)\b/.test(t)) {
-    return { command: '/notes', type: 'notes', args: {} };
+    return { command: '/notes' };
   }
 
   return null;

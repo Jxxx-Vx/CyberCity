@@ -896,7 +896,3 @@ export function setWeather(mode) {
       return { action: 'error', message: `UNKNOWN WEATHER: ${mode.toUpperCase()}` };
   }
 }
-
-export function getCurrentWeather() {
-  return precipitation || 'clear';
-}
