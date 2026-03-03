@@ -77,10 +77,10 @@ body.timer-done #hud-greeting {
   50% { opacity: 0.4; filter: brightness(2); }
 }
 
-/* ─── Command result container (floats above hud-center) ──────────────────── */
+/* ─── Command result container (floats below hud-center) ──────────────────── */
 #cmd-result-container {
   position: absolute;
-  bottom: calc(100% + 20px);
+  top: calc(100% + 20px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;

@@ -458,7 +458,7 @@ async function runCommand(raw, input, suggestionsEl) {
   showCommandResult(result);
 }
 
-function showCommandResult(result) {
+export function showCommandResult(result) {
   const container = document.getElementById('cmd-result-container');
 
   // Remove any existing overlay

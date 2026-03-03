@@ -2,9 +2,10 @@
 
 import { getSetting } from './settings.js';
 import { getCurrentWeather } from './weather.js';
-import { getTimerState } from './commands.js';
+import { getTimerState, cancelTimer } from './commands.js';
 import { isVisualizerActive } from './audio.js';
 import { addTab, switchTab, getTabList } from './notes.js';
+import { showCommandResult } from './search.js';
 
 let recognition = null;
 let isListening = false;
@@ -95,6 +96,7 @@ async function askLLM(text) {
           ...chatHistory,
         ],
         max_tokens: 100,
+        temperature: 0.5,
       }),
     });
 
@@ -392,12 +394,46 @@ async function handleUtterance(text) {
       showTranscript('NARRATE MODE');
       return;
     }
+    // Cancel timer — internal command
+    if (intent.command === '/canceltimer') {
+      setVisualStateFn('RESPONDING');
+      if (cancelTimer()) {
+        await speak('Timer cancelled.');
+      } else {
+        await speak('No timer is running.');
+      }
+      setVisualStateFn('LISTENING');
+      showTranscript('Listening...');
+      return;
+    }
+    // Switch tab — internal command, not a real slash command
+    if (intent.command === '/switchtab') {
+      const tabs = getTabList();
+      const num = parseInt(intent.tabTarget, 10);
+      let tab;
+      if (!isNaN(num) && num >= 1 && num <= tabs.length) {
+        tab = tabs[num - 1];
+      } else {
+        tab = tabs.find(t => t.name.toLowerCase() === intent.tabTarget);
+      }
+      setVisualStateFn('RESPONDING');
+      if (tab) {
+        switchTab(tab.id);
+        await speak(`Switched to ${tab.name}.`);
+      } else {
+        await speak(`Couldn't find that tab.`);
+      }
+      setVisualStateFn('LISTENING');
+      showTranscript('Listening...');
+      return;
+    }
     const response = buildResponse(intent);
     setVisualStateFn('RESPONDING');
-    await Promise.all([
+    const [, result] = await Promise.all([
       speak(`Got it. ${response}`),
       runCommandFn(intent.command),
     ]);
+    if (result?.html) showCommandResult(result);
     // Stay in LISTENING for more commands
     setVisualStateFn('LISTENING');
     showTranscript('Listening...');
@@ -643,7 +679,7 @@ function parseIntent(text) {
   // Weather — check multi-word modes first
   const weatherModes = ['heavy rain', 'light rain', 'apocalypse anarchy', 'apocalypse', 'rain', 'snow', 'clear', 'night', 'day'];
   for (const mode of weatherModes) {
-    if (t.includes(mode)) {
+    if (new RegExp(`\\b${mode}\\b`).test(t)) {
       return { command: `/weather ${mode}` };
     }
   }
@@ -682,6 +718,11 @@ function parseIntent(text) {
     return { command: `/pomodoro ${minutes}` };
   }
 
+  // Cancel timer/pomodoro
+  if (/\b(cancel|stop\s*timer|cancel\s*timer|stop\s*countdown|cancel\s*countdown|stop\s*pomodoro|cancel\s*pomodoro|end\s*focus)\b/.test(t)) {
+    return { command: '/canceltimer' };
+  }
+
   // Pause
   if (/\b(pause|freeze)\b/.test(t)) {
     return { command: '/pause' };
@@ -695,6 +736,12 @@ function parseIntent(text) {
   // Notes
   if (/\b(notes|scratchpad|notepad)\b/.test(t)) {
     return { command: '/notes' };
+  }
+
+  // Switch tab — "switch to tab 2", "go to tab meeting notes"
+  const tabMatch = t.match(/(?:switch|go)\s+(?:to\s+)?tab\s+(.+)/);
+  if (tabMatch) {
+    return { command: '/switchtab', tabTarget: tabMatch[1].trim() };
   }
 
   // Narrate mode

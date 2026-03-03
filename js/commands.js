@@ -338,6 +338,20 @@ export function getTimerState() {
   return { active: timerInterval !== null, remaining: timerRemaining, total: timerTotal, label: timerLabel };
 }
 
+export function cancelTimer() {
+  if (!timerInterval) return false;
+  clearInterval(timerInterval);
+  clearTimeout(timerCompleteTimeout);
+  timerInterval = null;
+  timerRemaining = 0;
+  timerTotal = 0;
+  timerLabel = '';
+  document.body.classList.remove('timer-active', 'timer-done');
+  const fill = document.querySelector('.timer-progress-fill');
+  if (fill) fill.style.width = '0%';
+  return true;
+}
+
 // Cached DOM elements for timer (avoid getElementById every tick)
 let timerTimeEl = null;
 let timerGreetingEl = null;
