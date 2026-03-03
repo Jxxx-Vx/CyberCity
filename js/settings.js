@@ -12,6 +12,8 @@ const SETTINGS = [
   { id: 'fog-far',         label: 'Fog Dist',  min: 500, max: 5000, step: 100, default: 2700 },
   { id: 'emissive',        label: 'Emissive',  min: 0, max: 2,   step: 0.1, default: 0.4 },
   { id: 'fps-limit',       label: 'FPS Cap',   min: 10, max: 120, step: 5, default: 30 },
+  { id: 'groq-enabled', label: 'Groq Chat', type: 'toggle', default: false },
+  { id: 'groq-key',     label: 'Groq Key',  type: 'password', default: '', placeholder: 'API key' },
   { id: 'elevenlabs-enabled', label: 'ElevenLabs TTS', type: 'toggle', default: true },
   { id: 'elevenlabs-key',  label: 'ElevenLabs Key', type: 'password', default: '', placeholder: 'API key' },
   { id: 'elevenlabs-voice', label: 'EL Voice ID',   type: 'text',     default: 'dXtC3XhB9GtPusIpNtQx', placeholder: 'Voice ID' },

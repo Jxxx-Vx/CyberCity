@@ -51,6 +51,10 @@ function getActiveTab() {
   return state.tabs.find(t => t.id === state.activeTab) || state.tabs[0];
 }
 
+export function getTabList() {
+  return state.tabs.map(t => ({ id: t.id, name: t.name }));
+}
+
 export function initNotes() {
   overlayEl = document.getElementById('notes-overlay');
   textareaEl = document.getElementById('notes-textarea');
@@ -134,7 +138,7 @@ function closeNotes() {
 
 // ─── Tab management ──────────────────────────────────────────────────────────
 
-function switchTab(id) {
+export function switchTab(id) {
   // Save current tab content
   getActiveTab().content = textareaEl.value;
   state.activeTab = id;
@@ -144,7 +148,7 @@ function switchTab(id) {
   renderTabs();
 }
 
-function addTab() {
+export function addTab() {
   getActiveTab().content = textareaEl.value;
   const id = Date.now();
   const name = `Tab ${state.tabs.length + 1}`;

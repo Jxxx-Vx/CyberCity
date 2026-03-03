@@ -1,6 +1,10 @@
 // ai-voice.js — Conversational voice assistant with continuous listening
 
 import { getSetting } from './settings.js';
+import { getCurrentWeather } from './weather.js';
+import { getTimerState } from './commands.js';
+import { isVisualizerActive } from './audio.js';
+import { addTab, switchTab, getTabList } from './notes.js';
 
 let recognition = null;
 let isListening = false;
@@ -12,6 +16,108 @@ let micLabel = 'Default';
 let pendingIntents = [];   // queued commands to execute on dismiss
 let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
+let narrateMode = false;
+let lastNarrated = '';     // last text written in narrate mode (for undo)
+
+// ─── LLM Chat (Groq) ────────────────────────────────────────────────────────
+
+const LLM_MODEL = 'llama-3.1-8b-instant';
+const LLM_SYSTEM = `You are a voice assistant named Neo embedded in "NeoTab" — a cyberpunk-themed Chrome new-tab extension. Keep responses to 1-2 sentences max — they will be spoken aloud. Be casual, direct, and slightly witty. Never use markdown, bullet points, or formatting — just plain spoken text.
+
+Your personality: Jarvis From Ironman. You are helpful and eager to assist. You like to tease the user playfully, but never in a mean way. You are very concise in your responses, but you can crack jokes or make sarcastic remarks when appropriate.
+Also be prepared to answer other questions not about the chrome extension when prompted.
+
+About the extension: NeoTab replaces Chrome's new tab with a full cyberpunk dashboard. It features a 3D synthcity skyline with bloom and dynamic lighting, a real-time weather system (rain, snow, day, night, apocalypse modes), a digital clock and date HUD, live stock tickers (SPY, GOLD, BTC), top-site bookmarks, a Google apps grid, a mission log (todo list), a multi-tab notes scratchpad, a pomodoro/timer system, an audio visualizer that modulates the 3D scene to music, and a terminal-style search console with command support.
+
+Voice commands the user can give you (these get executed automatically when recognized):
+- Weather: say any mode name — "rain", "heavy rain", "light rain", "snow", "clear", "day", "night", "apocalypse", "apocalypse anarchy"
+- Todo: "add [task] to my todo list", "reminder to [task]", "add [task]"
+- Timer: "set a timer for [N] minutes", "countdown [N]"
+- Pomodoro: "focus for [N] minutes", "start pomodoro", "focus mode"
+- Pause/Resume: "pause", "freeze", "resume", "unpause"
+- Notes: "open notes", "scratchpad", "notepad"
+- Coinflip: "flip a coin", "coinflip", "heads or tails"
+- Visualizer: "visualizer", "audio visual"
+
+Other slash commands available in the search bar (not voice-activated, but you can mention them):
+/qr [text], /shorten [url], /random [max], /pan, /hover, /color [hex]
+
+If the user asks what you can do, you can tell them about the voice commands or be witty about it. If they ask about the extension, describe its features. You are part of NeoTab — refer to it as "we" or "the dashboard", not "the extension".`;
+const chatHistory = []; // OpenAI-format: {role, content}
+
+function getDashboardState() {
+  const weather = getCurrentWeather();
+  const timer = getTimerState();
+  const paused = document.body.classList.contains('paused');
+  const notesOpen = document.getElementById('notes-overlay')?.classList.contains('open');
+  const visualizer = isVisualizerActive();
+  const todos = JSON.parse(localStorage.getItem('neotab-todos') || '[]');
+  const pending = todos.filter(t => !t.done).map(t => t.text);
+
+  const lines = [];
+  const now = new Date();
+  lines.push(`Time: ${now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })} | Date: ${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}`);
+  const mode = weather.precipitation
+    ? `${weather.precipitation}, ${weather.timeOfDay}`
+    : weather.timeOfDay;
+  lines.push(`Weather: ${mode}`);
+  if (timer.active) {
+    const mins = Math.ceil(timer.remaining / 60);
+    lines.push(`${timer.label}: ${mins}m remaining`);
+  }
+  if (paused) lines.push('Dashboard: PAUSED');
+  if (notesOpen) lines.push('Notes: open');
+  if (visualizer) lines.push('Audio visualizer: active');
+  if (pending.length > 0) {
+    lines.push(`Todos (${pending.length}): ${pending.slice(0, 5).join(', ')}`);
+  }
+  return lines.join(' | ');
+}
+
+async function askLLM(text) {
+  const key = getSetting('groq-key');
+  if (!key) return null;
+
+  chatHistory.push({ role: 'user', content: text });
+  while (chatHistory.length > 10) chatHistory.shift();
+
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model: LLM_MODEL,
+        messages: [
+          { role: 'system', content: LLM_SYSTEM + '\n\nCurrent dashboard state: ' + getDashboardState() },
+          ...chatHistory,
+        ],
+        max_tokens: 100,
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      console.warn(`[NeoTab VA] Groq ${res.status}: ${res.statusText}`, errBody);
+      chatHistory.pop();
+      return null;
+    }
+
+    const data = await res.json();
+    const reply = data.choices?.[0]?.message?.content;
+    if (reply) {
+      chatHistory.push({ role: 'assistant', content: reply });
+      while (chatHistory.length > 10) chatHistory.shift();
+    }
+    return reply || null;
+  } catch (err) {
+    console.warn('[NeoTab VA] Groq error:', err.message);
+    chatHistory.pop();
+    return null;
+  }
+}
 
 // ─── Randomized Greetings / Farewells ────────────────────────────────────────
 
@@ -249,8 +355,10 @@ async function startConversation() {
 function endConversation() {
   conversationActive = false;
   isListening = false;
+  narrateMode = false;
   try { recognition.stop(); } catch { /* already stopped */ }
   pendingIntents = [];
+  chatHistory.length = 0;
   setVisualStateFn('DESPAWN');
 }
 
@@ -261,13 +369,29 @@ async function handleUtterance(text) {
 
   // Check for dismiss phrases — process queued commands and close
   if (isDismiss(t)) {
+    narrateMode = false;
     await dismissConversation();
+    return;
+  }
+
+  // Narrate mode — dictation and UI control
+  if (narrateMode) {
+    await handleNarrate(text);
     return;
   }
 
   // Try to parse as a command
   const intent = parseIntent(text);
   if (intent) {
+    // Narrate is a VA-internal mode, not a real slash command
+    if (intent.command === '/narrate') {
+      narrateMode = true;
+      setVisualStateFn('RESPONDING');
+      await speak("Narrate mode on. I'll type what you say.");
+      setVisualStateFn('LISTENING');
+      showTranscript('NARRATE MODE');
+      return;
+    }
     const response = buildResponse(intent);
     setVisualStateFn('RESPONDING');
     await Promise.all([
@@ -277,8 +401,20 @@ async function handleUtterance(text) {
     // Stay in LISTENING for more commands
     setVisualStateFn('LISTENING');
     showTranscript('Listening...');
+  } else if (getSetting('groq-enabled') && getSetting('groq-key')) {
+    // LLM fallback — send to Groq for conversational response
+    setVisualStateFn('RESPONDING');
+    showTranscript('Thinking...');
+    const reply = await askLLM(text);
+    if (reply) {
+      await speak(reply);
+    } else {
+      await speak("Sorry, I couldn't get a response.");
+    }
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
   } else {
-    // Didn't understand — throttle so it doesn't spam
+    // No LLM — fall back to "didn't catch that"
     const now = Date.now();
     if (now - lastMissTime > 4000) {
       lastMissTime = now;
@@ -291,13 +427,14 @@ async function handleUtterance(text) {
 }
 
 function isDismiss(t) {
-  return /\b(that'?s\s*all|done|goodbye|bye|go away|thanks|thank you|dismiss|close|nevermind|never\s*mind|shut down|stop)\b/.test(t);
+  return /\b(that'?s\s*all|done|goodbye|bye|go away|thanks|thank you|dismiss|nevermind|never\s*mind|shut down|stop)\b/.test(t);
 }
 
 async function dismissConversation() {
   conversationActive = false;
   isListening = false;
   try { recognition.stop(); } catch { /* already stopped */ }
+  chatHistory.length = 0;
 
   setVisualStateFn('RESPONDING');
   await speak(randomLine(FAREWELLS));
@@ -337,9 +474,156 @@ function buildResponse(intent) {
   }
   if (cmd === '/pause') return 'Pausing';
   if (cmd === '/resume') return 'Resuming';
-  if (cmd === '/notes') return 'Opening your notes';
+  if (cmd === '/notes') return 'Toggling notes';
+  if (cmd === '/coinflip') return 'Flipping a coin';
+  if (cmd === '/visualizer') return 'Toggling the visualizer';
 
   return 'Done';
+}
+
+// ─── Narrate Mode ────────────────────────────────────────────────────────────
+
+async function handleNarrate(text) {
+  const t = text.toLowerCase().trim();
+
+  // Exit narrate mode
+  if (/^(stop narrating|exit narrate|end narrate|stop dictating)$/.test(t)) {
+    narrateMode = false;
+    setVisualStateFn('RESPONDING');
+    await speak('Narrate mode off.');
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
+    return;
+  }
+
+  // Search bar
+  const searchMatch = t.match(/^search\s+(?:for\s+)?(.+)/);
+  if (searchMatch) {
+    const query = searchMatch[1];
+    narrateSearch(query);
+    setVisualStateFn('RESPONDING');
+    await speak(`Searching for ${query}`);
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
+    return;
+  }
+
+  // Open/close notes
+  if (/^(open notes|close notes)$/.test(t)) {
+    await runCommandFn('/notes');
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
+    return;
+  }
+
+  // New tab
+  if (/^(new tab|add tab|create tab)$/.test(t)) {
+    addTab();
+    setVisualStateFn('RESPONDING');
+    await speak('New tab created.');
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
+    return;
+  }
+
+  // Switch tab by name or number
+  const tabMatch = t.match(/^(?:switch|go)\s+(?:to\s+)?tab\s+(.+)/);
+  if (tabMatch) {
+    const target = tabMatch[1].trim();
+    const tabs = getTabList();
+    // Try by number first (1-indexed)
+    const num = parseInt(target, 10);
+    let tab;
+    if (!isNaN(num) && num >= 1 && num <= tabs.length) {
+      tab = tabs[num - 1];
+    } else {
+      // Match by name (case-insensitive)
+      tab = tabs.find(t => t.name.toLowerCase() === target);
+    }
+    if (tab) {
+      switchTab(tab.id);
+      setVisualStateFn('RESPONDING');
+      await speak(`Switched to ${tab.name}.`);
+    } else {
+      setVisualStateFn('RESPONDING');
+      await speak(`Couldn't find that tab.`);
+    }
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
+    return;
+  }
+
+  // New line
+  if (/^(new line|next line|line break)$/.test(t)) {
+    narrateToNotes('\n');
+    showTranscript('New line');
+    setVisualStateFn('LISTENING');
+    return;
+  }
+
+  // Delete last dictated text
+  if (/^(delete that|erase that|undo that|undo|remove that)$/.test(t)) {
+    const ta = document.getElementById('notes-textarea');
+    if (ta && lastNarrated) {
+      const idx = ta.value.lastIndexOf(lastNarrated);
+      if (idx !== -1) {
+        // Remove the text and any leading space we added
+        const before = ta.value.substring(0, idx);
+        const after = ta.value.substring(idx + lastNarrated.length);
+        ta.value = before.replace(/ $/, '') + after;
+        ta.dispatchEvent(new Event('input'));
+      }
+      lastNarrated = '';
+    }
+    showTranscript('Deleted');
+    setVisualStateFn('LISTENING');
+    return;
+  }
+
+  // Clear note
+  if (/^(clear note|clear this|erase)$/.test(t)) {
+    const ta = document.getElementById('notes-textarea');
+    if (ta) {
+      ta.value = '';
+      ta.dispatchEvent(new Event('input'));
+    }
+    setVisualStateFn('RESPONDING');
+    await speak('Note cleared.');
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
+    return;
+  }
+
+  // Default — dictate text to notes
+  if (narrateToNotes(text)) {
+    showTranscript(text);
+  } else {
+    setVisualStateFn('RESPONDING');
+    await speak('Open notes first so I can write there.');
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
+  }
+}
+
+function narrateSearch(query) {
+  const input = document.getElementById('search-input');
+  if (!input) return;
+  input.value = query;
+  input.dispatchEvent(new Event('input'));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+}
+
+function narrateToNotes(text) {
+  const ta = document.getElementById('notes-textarea');
+  if (!ta) return false;
+  const isNewline = text === '\n';
+  if (!isNewline && ta.value && !ta.value.endsWith('\n')) {
+    ta.value += ' ';
+  }
+  ta.value += isNewline ? '\n' : text;
+  ta.dispatchEvent(new Event('input'));
+  lastNarrated = isNewline ? '\n' : text;
+  return true;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -411,6 +695,21 @@ function parseIntent(text) {
   // Notes
   if (/\b(notes|scratchpad|notepad)\b/.test(t)) {
     return { command: '/notes' };
+  }
+
+  // Narrate mode
+  if (/\b(narrate|start narrating|dictate|dictation)\b/.test(t)) {
+    return { command: '/narrate' };
+  }
+
+  // Coinflip
+  if (/\b(coin\s*flip|flip\s*a?\s*coin|heads or tails)\b/.test(t)) {
+    return { command: '/coinflip' };
+  }
+
+  // Visualizer
+  if (/\b(visualizer|audio\s*visual)\b/.test(t)) {
+    return { command: '/visualizer' };
   }
 
   return null;

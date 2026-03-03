@@ -43,7 +43,7 @@ An immersive cyberpunk-themed Chrome new tab page featuring a 3D procedurally-ge
 - **Status Panel** — Weather (wttr.in), battery level, network status, FPS counter, animated CPU/MEM/NET bars
 - **Stock Tickers** — SPY, Gold, and BTC with live prices, percentage change, and 1-month sparkline charts (Yahoo Finance)
 - **Mission Log** — Persistent todo list with drag-to-reorder, check-off, and tooltips
-- **Settings Gear** — Adjustable sliders for bloom, grain, exposure, fog distance, emissive intensity, and FPS cap
+- **Settings Gear** — Adjustable sliders for bloom, grain, exposure, fog distance, emissive intensity, FPS cap, plus Groq/ElevenLabs API keys and voice configuration
 
 ### Interactive Commands
 Type `/` in the search bar to access commands:
@@ -65,6 +65,22 @@ Type `/` in the search bar to access commands:
 | `/todo` | `<text>` | Add a task to your mission log |
 | `/visualizer` | — | Toggle audio visualizer |
 | `/weather` | `<mode>` | Set weather mode |
+
+### Voice Assistant
+- **Activation** — Click the mic indicator or use a keyboard shortcut to start a conversation
+- **Voice commands** — Weather, timer, pomodoro, todo, notes, coinflip, visualizer, pause/resume
+- **LLM conversational fallback** — Unrecognized speech is routed to Groq (Llama 3.1) for natural responses
+- **Dashboard state awareness** — The LLM knows the current weather, active timers, todo list, and more
+- **Narrate mode** — Say "narrate" to enter dictation mode:
+  - "search for [query]" — types and submits in the search bar
+  - Speak freely — text is written to the active notes tab
+  - "new tab" / "switch to tab [name/number]" — manage notes tabs by voice
+  - "new line" / "clear note" — formatting controls
+  - "delete that" / "undo" — remove the last dictated text
+  - "stop narrating" — return to normal VA mode
+- **TTS** — ElevenLabs (primary, if configured) with browser speechSynthesis fallback
+- **Configurable voice** — Fallback voice selection, speed, pitch, and volume via settings
+- **Randomized greetings & farewells** — 15+ variations each for personality
 
 ### Audio Visualizer
 - Captures system audio via Chrome's tab picker
@@ -97,6 +113,9 @@ Type `/` in the search bar to access commands:
 - **[GSAP 3](https://greensock.com/gsap/)** — Animations, transitions, and tweens
 - **Chrome Extensions API** — topSites, history, bookmarks, identity (OAuth2), storage
 - **Web Audio API** — Frequency analysis for the audio visualizer
+- **Web Speech API** — `webkitSpeechRecognition` for voice input, `SpeechSynthesis` for TTS fallback
+- **[Groq API](https://groq.com/)** — LLM conversational fallback (Llama 3.1, free tier)
+- **[ElevenLabs API](https://elevenlabs.io/)** — High-quality text-to-speech (optional)
 - **Custom SDF Shaders** — Signed distance field rain droplet rendering
 
 All libraries are bundled locally — no external CDN dependencies at runtime.
@@ -126,6 +145,8 @@ neotab/
 │   ├── cursor.js            # Custom crosshair cursor
 │   ├── effects.js           # Grain, time-of-day color shifts
 │   ├── settings.js          # Visual settings panel
+│   ├── ai-voice.js          # Voice assistant: speech recognition, LLM, narrate mode
+│   ├── ai-visual.js         # VA orb visual states (spawn, listen, respond, despawn)
 │   └── utils.js             # Shared helpers
 ├── css/
 │   ├── styles.css           # Root variables, color palette, layers
@@ -183,7 +204,7 @@ All data is stored locally — nothing is sent to external servers beyond the li
 |-----|---------|---------|
 | `neotab-todos` | localStorage | Mission log tasks |
 | `neotab-notes` | localStorage | Scratchpad tabs and content |
-| `neotab-settings` | localStorage | Visual setting preferences |
+| `neotab-settings` | localStorage | Visual settings, API keys, voice preferences |
 | `searchHistory` | chrome.storage | Search history |
 | `avatarUrl/Name/Email` | chrome.storage.local | Google profile cache |
 

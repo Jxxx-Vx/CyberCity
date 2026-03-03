@@ -1,4 +1,4 @@
-/* === Global pause — freezes CSS animations (excludes search bar + cursor) === */
+/* === Global pause — kill ALL animations & GPU-heavy effects === */
 body.paused,
 body.paused::before,
 body.paused::after,
@@ -6,6 +6,34 @@ body.paused #grain-overlay,
 body.paused .fog-layer {
   animation-play-state: paused !important;
 }
+
+/* Hide GPU-composited overlays entirely while paused */
+body.paused #grain-overlay,
+body.paused #scanline-overlay {
+  display: none !important;
+}
+
+/* Remove fog blur filters (GPU-composited even when animation is paused) */
+body.paused::before,
+body.paused::after {
+  display: none !important;
+}
+
+/* Kill all backdrop-filter blur (major GPU drain) */
+body.paused .hud-box,
+body.paused #settings-toggle,
+body.paused #settings-panel,
+body.paused .notes-overlay,
+body.paused .audio-panel,
+body.paused .chrome-bar,
+body.paused .chrome-bar-expanded,
+body.paused .chrome-bar-content,
+body.paused .search-results,
+body.paused .va-status {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 
 /* Simplify cursor effects while paused to reduce GPU compositing */
 body.paused .cursor-crosshair::before {

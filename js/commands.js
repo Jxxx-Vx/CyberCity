@@ -334,6 +334,10 @@ let timerRemaining = 0;
 let timerTotal = 0;
 let timerLabel = '';
 
+export function getTimerState() {
+  return { active: timerInterval !== null, remaining: timerRemaining, total: timerTotal, label: timerLabel };
+}
+
 // Cached DOM elements for timer (avoid getElementById every tick)
 let timerTimeEl = null;
 let timerGreetingEl = null;

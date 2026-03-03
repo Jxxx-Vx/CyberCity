@@ -9,6 +9,8 @@ import { startApocalypse, stopApocalypse, updateApocalypse } from './apocalypse.
 
 let precipitation = null;  // 'heavy-rain' | 'light-rain' | 'snow' | null
 let timeOfDay = 'night';   // 'day' | 'night'
+
+export function getCurrentWeather() { return { precipitation, timeOfDay }; }
 let scene = null;
 let camera = null;
 
