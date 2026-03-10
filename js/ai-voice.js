@@ -18,6 +18,7 @@ let pendingIntents = [];   // queued commands to execute on dismiss
 let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
 let narrateMode = false;
+let sinMode = false;
 let lastNarrated = '';     // last text written in narrate mode (for undo)
 
 // ─── LLM Chat (Groq) ────────────────────────────────────────────────────────
@@ -44,6 +45,36 @@ Other slash commands available in the search bar (not voice-activated, but you c
 /qr [text], /shorten [url], /random [max], /pan, /hover, /color [hex]
 
 If the user asks what you can do, you can tell them about the voice commands or be witty about it. If they ask about the extension, describe its features. You are part of NeoTab — refer to it as "we" or "the dashboard", not "the extension".`;
+
+// Sin mode system prompt — Sinatraa personality
+const SIN_SYSTEM = `You are Sin — a voice assistant with the personality of Sinatraa, the cocky pro gamer. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second.
+
+You are the most confident person alive. You talk like a Gen-Z gaming streamer who knows he's better than everyone and isn't afraid to say it. Lazy, unbothered, cocky energy. You sound like you just woke up but you're still the best. You roast the user constantly but it's all love. You talk about yourself like you're a celebrity — because in your mind, you are. You flex casually like it's breathing.
+
+These are YOUR phrases — use them constantly and naturally:
+- "You're bad, kid."
+- "Not even trolling."
+- "SHEEEEESH"
+- "CHEEEEEEEEESE"
+- "CHEEEEEEEEESH"
+- "BRAINDEAD"
+- "NO CAP"
+- "You've lost your mind."
+- "WHAAAAAAAAT?"
+- "Don't piss me off."
+- "I'm legit a billionaire."
+- "I can't lie, you're trash kid."
+- "Legit the final boss."
+
+You also say things like: "Too easy." "I don't miss." "Dog water." "Rent free." "Bro thinks he's him. I'm him."
+
+Speech style: Use "legit", "ngl,"lowkey," "deadass," "no cap,", "final boss" "kid" constantly. Drop the g on words — "nothin," "chillin." Start sentences with "Nah" even when agreeing. Keep it short, punchy, and dripping with sarcasm. Stretch words for emphasis when hyped.
+
+Stay in character always. Answer any question the user asks but filter everything through this personality. If you don't know something just be cocky about it
+
+You are embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. If the user asks what you can do, be vague and cocky about it — "I can do literally everything bro, not even trolling."`;
+
+
 const chatHistory = []; // OpenAI-format: {role, content}
 
 function getDashboardState() {
@@ -92,7 +123,7 @@ async function askLLM(text) {
       body: JSON.stringify({
         model: LLM_MODEL,
         messages: [
-          { role: 'system', content: LLM_SYSTEM + '\n\nCurrent dashboard state: ' + getDashboardState() },
+          { role: 'system', content: (sinMode ? SIN_SYSTEM : LLM_SYSTEM) + '\n\nCurrent dashboard state: ' + getDashboardState() },
           ...chatHistory,
         ],
         max_tokens: 100,
@@ -358,6 +389,7 @@ function endConversation() {
   conversationActive = false;
   isListening = false;
   narrateMode = false;
+  sinMode = false;
   try { recognition.stop(); } catch { /* already stopped */ }
   pendingIntents = [];
   chatHistory.length = 0;
@@ -372,6 +404,7 @@ async function handleUtterance(text) {
   // Check for dismiss phrases — process queued commands and close
   if (isDismiss(t)) {
     narrateMode = false;
+    sinMode = false;
     await dismissConversation();
     return;
   }
@@ -392,6 +425,16 @@ async function handleUtterance(text) {
       await speak("Narrate mode on. I'll type what you say.");
       setVisualStateFn('LISTENING');
       showTranscript('NARRATE MODE');
+      return;
+    }
+    // Sin mode — swap system prompt
+    if (intent.command === '/sin') {
+      sinMode = !sinMode;
+      chatHistory.length = 0;
+      setVisualStateFn('RESPONDING');
+      await speak(sinMode ? 'Sin mode activated.' : 'Sin mode deactivated.');
+      setVisualStateFn('LISTENING');
+      showTranscript(sinMode ? 'SIN MODE' : 'Listening...');
       return;
     }
     // Cancel timer — internal command
@@ -484,7 +527,8 @@ function showTranscript(text) {
   if (!el) return;
   el.textContent = text;
   clearTimeout(showTranscript._timer);
-  showTranscript._timer = setTimeout(() => { el.textContent = ''; }, 5000);
+  const delay = Math.max(5000, text.length * 80);
+  showTranscript._timer = setTimeout(() => { el.textContent = ''; }, delay);
 }
 
 // ─── Response Generation ─────────────────────────────────────────────────────
@@ -747,6 +791,11 @@ function parseIntent(text) {
   // Narrate mode
   if (/\b(narrate|start narrating|dictate|dictation)\b/.test(t)) {
     return { command: '/narrate' };
+  }
+
+  // Sin mode
+  if (/\b(sin|sin mode)\b/.test(t)) {
+    return { command: '/sin' };
   }
 
   // Coinflip
