@@ -6,6 +6,7 @@ import { getTimerState, cancelTimer } from './commands.js';
 import { isVisualizerActive } from './audio.js';
 import { addTab, switchTab, getTabList } from './notes.js';
 import { showCommandResult } from './search.js';
+import { setTTSAnalyser, clearTTSAnalyser, setTTSPrediction, clearTTSPrediction } from './ai-visual.js';
 
 let recognition = null;
 let isListening = false;
@@ -66,7 +67,7 @@ These are YOUR phrases — use them constantly and naturally:
 - "I can't lie, you're trash kid."
 - "Legit the final boss."
 
-You also say things like: "Too easy." "I don't miss." "Dog water." "Rent free." "Bro thinks he's him. I'm him."
+You also say things like: "Too easy." "I don't miss." "Dog water." "Rent free."
 
 Speech style: Use "legit", "ngl,"lowkey," "deadass," "no cap,", "final boss" "kid" constantly. Drop the g on words — "nothin," "chillin." Start sentences with "Nah" even when agreeing. Keep it short, punchy, and dripping with sarcasm. Stretch words for emphasis when hyped.
 
@@ -199,6 +200,7 @@ function randomLine(lines) {
 // Fallback voice for built-in speechSynthesis
 const FALLBACK_VOICE = 'Google US English';
 let cachedVoice = null;
+let ttsAudioCtx = null; // Reusable AudioContext for TTS analyser
 
 // Pre-load voices (Chrome loads them async)
 function loadVoices() {
@@ -264,8 +266,24 @@ function speakElevenLabs(text, apiKey, voiceId) {
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
-      audio.onended = () => { URL.revokeObjectURL(url); resolve(); };
-      audio.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Audio playback failed')); };
+
+      // Pipe audio through analyser so the orb reacts to VA speech
+      try {
+        if (!ttsAudioCtx) ttsAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ttsAudioCtx.state === 'suspended') await ttsAudioCtx.resume();
+        const source = ttsAudioCtx.createMediaElementSource(audio);
+        const node = ttsAudioCtx.createAnalyser();
+        node.fftSize = 512;
+        node.smoothingTimeConstant = 0.3;
+        source.connect(node);
+        node.connect(ttsAudioCtx.destination);
+        setTTSAnalyser(node);
+      } catch (e) {
+        console.warn('[NeoTab VA] TTS analyser setup failed:', e);
+      }
+
+      audio.onended = () => { URL.revokeObjectURL(url); clearTTSAnalyser(); resolve(); };
+      audio.onerror = () => { URL.revokeObjectURL(url); clearTTSAnalyser(); reject(new Error('Audio playback failed')); };
       audio.play();
     } catch (err) {
       reject(err);
@@ -287,10 +305,65 @@ function speakBrowser(text) {
     utter.rate = getSetting('voice-rate');
     utter.pitch = getSetting('voice-pitch');
     utter.volume = getSetting('voice-volume');
-    utter.onend = resolve;
-    utter.onerror = resolve;
+
+    // Build predicted speech timeline so the orb reacts to words
+    utter.onstart = () => {
+      const timeline = buildSpeechTimeline(text, utter.rate || 1);
+      const startTime = performance.now();
+      setTTSPrediction(() => getTimelineLevel(timeline, startTime));
+    };
+    utter.onend = () => { clearTTSPrediction(); resolve(); };
+    utter.onerror = () => { clearTTSPrediction(); resolve(); };
     synth.speak(utter);
   });
+}
+
+// ─── Predicted TTS Timeline (browser speechSynthesis) ────────────────────────
+
+function buildSpeechTimeline(text, rate) {
+  const words = text.split(/\s+/).filter(w => w.length > 0);
+  const cps = 14 * rate;          // estimated characters per second
+  const wordGap = 0.06 / rate;    // brief gap between words
+
+  const timeline = [];
+  let cursor = 0;
+
+  for (const word of words) {
+    const clean = word.replace(/[^a-zA-Z']/g, '');
+    if (!clean) continue;
+
+    const duration = Math.max(clean.length / cps, 0.08);
+
+    // Energy based on word length — short function words are quieter
+    let energy;
+    if (clean.length <= 2) energy = 0.6 + Math.random() * 0.15;
+    else if (clean.length <= 4) energy = 0.75 + Math.random() * 0.15;
+    else if (clean.length <= 7) energy = 0.85 + Math.random() * 0.15;
+    else energy = 0.9 + Math.random() * 0.1;
+
+    // Pause after punctuation (commas, periods, etc.)
+    const pauseAfter = /[.,!?;:]$/.test(word) ? 0.2 / rate : wordGap;
+
+    timeline.push({ start: cursor, end: cursor + duration, energy });
+    cursor += duration + pauseAfter;
+  }
+
+  return timeline;
+}
+
+function getTimelineLevel(timeline, startTime) {
+  const elapsed = (performance.now() - startTime) / 1000;
+
+  for (const seg of timeline) {
+    if (elapsed >= seg.start && elapsed < seg.end) {
+      // Bell curve envelope — attack slightly faster than decay
+      const t = (elapsed - seg.start) / (seg.end - seg.start);
+      const envelope = Math.pow(Math.sin(t * Math.PI), 0.8);
+      return seg.energy * envelope;
+    }
+  }
+  // Between words — small residual
+  return 0.03;
 }
 
 // ─── Init ────────────────────────────────────────────────────────────────────
@@ -794,7 +867,7 @@ function parseIntent(text) {
   }
 
   // Sin mode
-  if (/\b(sin|sin mode)\b/.test(t)) {
+  if (/\b(sin|sin mode|s\.?\s*i\.?\s*n)\b/.test(t)) {
     return { command: '/sin' };
   }
 

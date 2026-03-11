@@ -258,6 +258,38 @@ let micSource = null;
 let dataArray = null;
 let mediaStream = null;
 
+// TTS audio analysis (for RESPONDING — reacts to actual VA speech)
+let ttsAnalyser = null;
+let ttsDataArray = null;
+
+export function setTTSAnalyser(node) {
+  ttsAnalyser = node;
+  ttsDataArray = new Uint8Array(node.frequencyBinCount);
+}
+
+export function clearTTSAnalyser() {
+  ttsAnalyser = null;
+  ttsDataArray = null;
+}
+
+// Predicted TTS level (browser speechSynthesis — no real audio stream)
+let ttsPredictionFn = null;
+
+export function setTTSPrediction(fn) { ttsPredictionFn = fn; }
+export function clearTTSPrediction() { ttsPredictionFn = null; }
+
+function analyzeTTSAudio() {
+  if (!ttsAnalyser || !ttsDataArray) return 0;
+  ttsAnalyser.getByteFrequencyData(ttsDataArray);
+  let sum = 0;
+  for (let i = 0; i < ttsDataArray.length; i++) {
+    const v = ttsDataArray[i] / 255;
+    sum += v * v;
+  }
+  const rms = Math.sqrt(sum / ttsDataArray.length);
+  return Math.min(rms * VOICE_SENSITIVITY * 3.0, 1);
+}
+
 // ─── Audio Analysis ─────────────────────────────────────────────────────────────
 
 function analyzeAudio() {
@@ -492,16 +524,21 @@ export function updateAssistant(delta) {
     }
 
     case 'RESPONDING': {
-      voiceLevel = analyzeAudio();
+      // ElevenLabs: real audio analyser | Browser TTS: predicted from text | else: mic
+      if (ttsAnalyser) {
+        voiceLevel = analyzeTTSAudio();
+      } else if (ttsPredictionFn) {
+        voiceLevel = ttsPredictionFn();
+      } else {
+        voiceLevel = analyzeAudio();
+      }
       smoothedVoice = lerp(smoothedVoice, voiceLevel, delta * 10);
-      // More rotation but moderate distortion when VA is speaking
-      const respRotSpeed = BASE_ROTATION_SPEED + smoothedVoice * MAX_ROTATION_SPEED * 2.5;
+      const respRotSpeed = BASE_ROTATION_SPEED + smoothedVoice * MAX_ROTATION_SPEED * 1.2;
       if (smoothedVoice > 0.05) currentRot += delta * respRotSpeed;
-      u.hover.value = Math.min(smoothedVoice * 2.2, 1);
-      u.hoverIntensity.value = Math.min(smoothedVoice * MAX_HOVER_INTENSITY * 1.0, MAX_HOVER_INTENSITY);
+      u.hover.value = Math.min(smoothedVoice * 1.2, 1);
+      u.hoverIntensity.value = Math.min(smoothedVoice * MAX_HOVER_INTENSITY * 0.5, MAX_HOVER_INTENSITY);
 
-      // Slightly stronger voice-reactive size
-      voiceScale = smoothedVoice * VOICE_SCALE_BOOST * 1.2;
+      voiceScale = smoothedVoice * VOICE_SCALE_BOOST * 0.6;
       break;
     }
 
