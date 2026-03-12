@@ -20,6 +20,7 @@ let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
 let narrateMode = false;
 let sinMode = false;
+let isSpeaking = false;    // true while VA is talking — ignore mic input
 let lastNarrated = '';     // last text written in narrate mode (for undo)
 
 // ─── LLM Chat (Groq) ────────────────────────────────────────────────────────
@@ -217,23 +218,45 @@ if (window.speechSynthesis) {
 
 async function speak(text) {
   showTranscript(text);
+  isSpeaking = true;
 
-  // Try ElevenLabs first (if enabled)
-  const elEnabled = getSetting('elevenlabs-enabled');
-  const apiKey = elEnabled ? getSetting('elevenlabs-key') : '';
-  const voiceId = getSetting('elevenlabs-voice') || 'EXAVITQu4vr4xnSDxMaL';
+  try {
+    // Try ElevenLabs first (if enabled)
+    const elEnabled = getSetting('elevenlabs-enabled');
+    const apiKey = elEnabled ? getSetting('elevenlabs-key') : '';
+    const voiceId = getSetting('elevenlabs-voice') || 'EXAVITQu4vr4xnSDxMaL';
 
-  if (apiKey) {
-    try {
-      await speakElevenLabs(text, apiKey, voiceId);
-      return;
-    } catch (err) {
-      console.warn('[NeoTab VA] ElevenLabs failed, falling back to browser TTS:', err.message);
+    if (apiKey) {
+      try {
+        await speakElevenLabs(text, apiKey, voiceId);
+        return;
+      } catch (err) {
+        console.warn('[NeoTab VA] ElevenLabs failed, falling back to browser TTS:', err.message);
+      }
     }
-  }
 
-  // Fallback to built-in speechSynthesis
-  await speakBrowser(text);
+    // Fallback to built-in speechSynthesis
+    await speakBrowser(text);
+  } finally {
+    isSpeaking = false;
+  }
+}
+
+// Preprocess text for more expressive ElevenLabs delivery
+function expressiveText(text) {
+  let t = text;
+  // Add dramatic pauses after dashes
+  t = t.replace(/\s*—\s*/g, '... ');
+  // Emphasize words in ALL CAPS by keeping them (ElevenLabs reads them louder)
+  // Add slight pause before exclamations
+  t = t.replace(/([^.!?])\s*!/g, '$1... !');
+  // Add breath pause after commas if missing
+  t = t.replace(/,(\S)/g, ', $1...');
+  // Stretch trailing periods into softer endings
+  t = t.replace(/\.$/g, '...');
+  // Add pause before question marks for natural uptick
+  t = t.replace(/([^\s])\?/g, '$1... ?');
+  return t;
 }
 
 function speakElevenLabs(text, apiKey, voiceId) {
@@ -246,11 +269,12 @@ function speakElevenLabs(text, apiKey, voiceId) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          text,
+          text: expressiveText(text),
           model_id: 'eleven_turbo_v2',
           voice_settings: {
-            stability: 0.8,
-            similarity_boost: 0.5,
+            stability: 0.6,
+            similarity_boost: 0.6,
+            style: 0.4,
             speed: 0.80,
           },
         }),
@@ -383,6 +407,7 @@ export function initVoiceAssistant(runCommand, setVisualState) {
   recognition.interimResults = true;
 
   recognition.onresult = (e) => {
+    if (isSpeaking) return; // ignore mic input while VA is talking
     // Process only the latest result
     const idx = e.resultIndex;
     const result = e.results[idx];
