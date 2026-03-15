@@ -1,13 +1,14 @@
-// notes.js — Persistent cyberpunk scratchpad overlay with tabs
+// notes.js — Persistent cyberpunk scratchpad overlay with tabs & rich text formatting
 
 const STORAGE_KEY = 'neotab-notes';
 
 let overlayEl = null;
-let textareaEl = null;
+let editorEl = null;
 let tabsEl = null;
 let tabsLeftBtn = null;
 let tabsRightBtn = null;
 let saveTimeout = null;
+let toolbarEl = null;
 
 // Tab state: { tabs: [{ id, name, content }], activeTab: id }
 let state = null;
@@ -18,22 +19,37 @@ function defaultState() {
 }
 
 function migrateOldNotes() {
-  // Migrate from old single-note format to tabbed format
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.tabs) return parsed; // already migrated
+    if (parsed && parsed.tabs) {
+      // Migrate plain text tab content to HTML if needed
+      for (const tab of parsed.tabs) {
+        if (tab.content && !/<[a-z][\s\S]*>/i.test(tab.content)) {
+          tab.content = plainTextToHtml(tab.content);
+        }
+      }
+      return parsed;
+    }
   } catch { /* not JSON — old plain text format */ }
 
-  // Old format: plain string
   try {
     const oldContent = localStorage.getItem(STORAGE_KEY) || '';
     const id = Date.now();
-    return { tabs: [{ id, name: 'Tab 1', content: oldContent }], activeTab: id };
+    return { tabs: [{ id, name: 'Tab 1', content: plainTextToHtml(oldContent) }], activeTab: id };
   } catch {
     return null;
   }
+}
+
+function plainTextToHtml(text) {
+  if (!text.trim()) return '';
+  return text.split('\n').map(line => `<p>${escapeHtml(line) || '<br>'}</p>`).join('');
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function loadState() {
@@ -55,13 +71,162 @@ export function getTabList() {
   return state.tabs.map(t => ({ id: t.id, name: t.name }));
 }
 
+// ─── Formatting ───────────────────────────────────────────────────────────────
+
+function execFormat(cmd, value) {
+  editorEl.focus();
+  document.execCommand(cmd, false, value || null);
+  scheduleSave();
+  updateToolbarState();
+}
+
+function insertCheckbox() {
+  const label = document.createElement('label');
+  label.className = 'notes-checkbox';
+  label.contentEditable = 'false';
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  label.appendChild(cb);
+  const span = document.createElement('span');
+  span.className = 'notes-checkbox-text';
+  span.contentEditable = 'true';
+  span.textContent = 'Todo item';
+  label.appendChild(span);
+
+  const sel = window.getSelection();
+  if (sel.rangeCount) {
+    const range = sel.getRangeAt(0);
+    range.collapse(false);
+    // Insert on a new line
+    range.insertNode(document.createElement('br'));
+    range.collapse(false);
+    range.insertNode(label);
+    // Move cursor after the checkbox
+    range.setStartAfter(label);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  } else {
+    editorEl.appendChild(document.createElement('br'));
+    editorEl.appendChild(label);
+  }
+  scheduleSave();
+}
+
+function setupCheckboxListeners() {
+  editorEl.addEventListener('change', (e) => {
+    if (e.target.type === 'checkbox') {
+      const label = e.target.closest('.notes-checkbox');
+      if (label) label.classList.toggle('checked', e.target.checked);
+      scheduleSave();
+    }
+  });
+}
+
+function setupToolbar() {
+  toolbarEl = document.querySelector('.notes-toolbar');
+  if (!toolbarEl) return;
+
+  // Format buttons
+  toolbarEl.querySelectorAll('.notes-fmt-btn').forEach(btn => {
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault(); // prevent stealing focus from editor
+    });
+    btn.addEventListener('click', () => {
+      const cmd = btn.dataset.cmd;
+      const value = btn.dataset.value;
+      if (cmd === 'insertCheckbox') {
+        insertCheckbox();
+      } else if (cmd === 'formatBlock') {
+        // Toggle heading: if already that heading, revert to paragraph
+        const current = document.queryCommandValue('formatBlock');
+        if (current.toLowerCase() === value) {
+          execFormat('formatBlock', 'p');
+        } else {
+          execFormat('formatBlock', value);
+        }
+      } else {
+        execFormat(cmd, value);
+      }
+    });
+  });
+
+  // Font family dropdown
+  const fontFamilySelect = document.getElementById('notes-font-family');
+  if (fontFamilySelect) {
+    fontFamilySelect.addEventListener('mousedown', (e) => e.stopPropagation());
+    fontFamilySelect.addEventListener('change', () => {
+      execFormat('fontName', fontFamilySelect.value);
+    });
+  }
+
+  // Font size dropdown
+  const fontSizeSelect = document.getElementById('notes-font-size');
+  if (fontSizeSelect) {
+    fontSizeSelect.addEventListener('mousedown', (e) => e.stopPropagation());
+    fontSizeSelect.addEventListener('change', () => {
+      execFormat('fontSize', fontSizeSelect.value);
+    });
+  }
+
+  // Track selection changes to update active states
+  document.addEventListener('selectionchange', () => {
+    if (!overlayEl?.classList.contains('open')) return;
+    updateToolbarState();
+  });
+}
+
+function updateToolbarState() {
+  if (!toolbarEl) return;
+
+  // Bold / Italic / Underline
+  toolbarEl.querySelectorAll('.notes-fmt-btn').forEach(btn => {
+    const cmd = btn.dataset.cmd;
+    if (cmd === 'bold' || cmd === 'italic' || cmd === 'underline') {
+      btn.classList.toggle('active', document.queryCommandState(cmd));
+    } else if (cmd === 'formatBlock') {
+      const current = document.queryCommandValue('formatBlock');
+      btn.classList.toggle('active', current.toLowerCase() === btn.dataset.value);
+    } else if (cmd === 'insertUnorderedList' || cmd === 'insertOrderedList') {
+      btn.classList.toggle('active', document.queryCommandState(cmd));
+    }
+  });
+
+  // Font family
+  const fontFamilySelect = document.getElementById('notes-font-family');
+  if (fontFamilySelect) {
+    const current = document.queryCommandValue('fontName')?.replace(/['"]/g, '');
+    for (const opt of fontFamilySelect.options) {
+      if (opt.value.replace(/['"]/g, '').toLowerCase().includes(current?.toLowerCase())) {
+        fontFamilySelect.value = opt.value;
+        break;
+      }
+    }
+  }
+
+  // Font size
+  const fontSizeSelect = document.getElementById('notes-font-size');
+  if (fontSizeSelect) {
+    const current = document.queryCommandValue('fontSize');
+    if (current) fontSizeSelect.value = current;
+  }
+}
+
+function scheduleSave() {
+  getActiveTab().content = editorEl.innerHTML;
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(saveState, 400);
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+
 export function initNotes() {
   overlayEl = document.getElementById('notes-overlay');
-  textareaEl = document.getElementById('notes-textarea');
+  editorEl = document.getElementById('notes-editor');
   tabsEl = document.getElementById('notes-tabs');
   tabsLeftBtn = document.getElementById('notes-tabs-left');
   tabsRightBtn = document.getElementById('notes-tabs-right');
-  if (!overlayEl || !textareaEl || !tabsEl) return;
+  if (!overlayEl || !editorEl || !tabsEl) return;
 
   // Horizontal scroll with mouse wheel
   tabsEl.addEventListener('wheel', (e) => {
@@ -88,29 +253,21 @@ export function initNotes() {
   state = loadState();
 
   // Load active tab content
-  textareaEl.value = getActiveTab().content;
+  editorEl.innerHTML = getActiveTab().content;
 
   // Auto-save on input (debounced)
-  textareaEl.addEventListener('input', () => {
-    getActiveTab().content = textareaEl.value;
-    clearTimeout(saveTimeout);
-    saveTimeout = setTimeout(saveState, 400);
-  });
+  editorEl.addEventListener('input', scheduleSave);
+
+  // Setup formatting toolbar
+  setupToolbar();
+  setupCheckboxListeners();
 
   // Close button
   document.getElementById('notes-close')?.addEventListener('click', closeNotes);
 
-  // Close on Escape
+  // Stop keydown events from propagating to search bar
   overlayEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      closeNotes();
-    }
-  });
-
-  // Click backdrop to close
-  overlayEl.addEventListener('click', (e) => {
-    if (e.target === overlayEl) closeNotes();
+    e.stopPropagation();
   });
 
   renderTabs();
@@ -127,47 +284,46 @@ export function toggleNotes() {
 
 function openNotes() {
   overlayEl.classList.add('open');
-  textareaEl.focus();
+  editorEl.focus();
 }
 
 function closeNotes() {
   overlayEl.classList.remove('open');
-  getActiveTab().content = textareaEl.value;
+  getActiveTab().content = editorEl.innerHTML;
   saveState();
 }
 
 // ─── Tab management ──────────────────────────────────────────────────────────
 
 export function switchTab(id) {
-  // Save current tab content
-  getActiveTab().content = textareaEl.value;
+  getActiveTab().content = editorEl.innerHTML;
   state.activeTab = id;
-  textareaEl.value = getActiveTab().content;
-  textareaEl.focus();
+  editorEl.innerHTML = getActiveTab().content;
+  editorEl.focus();
   saveState();
   renderTabs();
 }
 
 export function addTab() {
-  getActiveTab().content = textareaEl.value;
+  getActiveTab().content = editorEl.innerHTML;
   const id = Date.now();
   const name = `Tab ${state.tabs.length + 1}`;
   state.tabs.push({ id, name, content: '' });
   state.activeTab = id;
-  textareaEl.value = '';
-  textareaEl.focus();
+  editorEl.innerHTML = '';
+  editorEl.focus();
   saveState();
   renderTabs();
 }
 
 function removeTab(id) {
-  if (state.tabs.length <= 1) return; // keep at least one tab
+  if (state.tabs.length <= 1) return;
   const idx = state.tabs.findIndex(t => t.id === id);
   if (idx < 0) return;
   state.tabs.splice(idx, 1);
   if (state.activeTab === id) {
     state.activeTab = state.tabs[Math.min(idx, state.tabs.length - 1)].id;
-    textareaEl.value = getActiveTab().content;
+    editorEl.innerHTML = getActiveTab().content;
   }
   saveState();
   renderTabs();
@@ -177,7 +333,6 @@ function renameTab(id) {
   const tab = state.tabs.find(t => t.id === id);
   if (!tab) return;
 
-  // Find the tab button and replace text with an input
   const btn = tabsEl.querySelector(`.notes-tab[data-id="${id}"] .notes-tab-name`);
   if (!btn) return;
 
@@ -201,7 +356,7 @@ function renameTab(id) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
     if (e.key === 'Escape') { input.value = tab.name; input.blur(); }
-    e.stopPropagation(); // don't let it close overlay
+    e.stopPropagation();
   });
 }
 
@@ -228,7 +383,6 @@ function renderTabs() {
 
     el.appendChild(nameEl);
 
-    // Close button (only if more than 1 tab)
     if (state.tabs.length > 1) {
       const close = document.createElement('button');
       close.className = 'notes-tab-close';
@@ -243,14 +397,12 @@ function renderTabs() {
     tabsEl.appendChild(el);
   }
 
-  // Add tab button
   const addBtn = document.createElement('button');
   addBtn.className = 'notes-tab-add';
   addBtn.innerHTML = '<svg viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>';
   addBtn.addEventListener('click', addTab);
   tabsEl.appendChild(addBtn);
 
-  // Scroll active tab into view and update arrow visibility
   requestAnimationFrame(() => {
     const activeEl = tabsEl.querySelector('.notes-tab.active');
     if (activeEl) activeEl.scrollIntoView({ inline: 'nearest', block: 'nearest' });

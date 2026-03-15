@@ -24,7 +24,7 @@
 /* ─── Panel ──────────────────────────────────────────────────────────────── */
 
 #notes-panel {
-  width: 480px;
+  width: 552px;
   max-width: 90vw;
   height: 580px;
   max-height: 80vh;
@@ -256,11 +256,88 @@
   display: block;
 }
 
-/* ─── Textarea ───────────────────────────────────────────────────────────── */
+/* ─── Toolbar ────────────────────────────────────────────────────────────── */
 
-#notes-textarea {
+.notes-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--panel-border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.notes-toolbar select {
+  background: rgba(0, 240, 255, 0.05);
+  border: 1px solid rgba(0, 240, 255, 0.15);
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  padding: 3px 6px;
+  cursor: none;
+  outline: none;
+  transition: border-color 0.15s;
+  max-width: 110px;
+}
+
+.notes-toolbar select:hover,
+.notes-toolbar select:focus {
+  border-color: var(--neon-cyan);
+}
+
+.notes-toolbar select option {
+  background: #0a0a1a;
+  color: var(--text-primary);
+}
+
+.notes-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(0, 240, 255, 0.12);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.notes-fmt-btn {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--text-dim);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  padding: 3px 7px;
+  cursor: none;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+}
+
+.notes-fmt-btn:hover {
+  color: var(--text-primary);
+  background: rgba(0, 240, 255, 0.06);
+  border-color: rgba(0, 240, 255, 0.15);
+}
+
+.notes-fmt-btn.active {
+  color: var(--neon-cyan);
+  background: rgba(0, 240, 255, 0.1);
+  border-color: rgba(0, 240, 255, 0.3);
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.4);
+}
+
+.notes-fmt-btn svg {
+  display: block;
+}
+
+/* ─── Editor ─────────────────────────────────────────────────────────────── */
+
+#notes-editor {
   flex: 1;
-  resize: none;
   border: none;
   outline: none;
   background: transparent;
@@ -272,25 +349,133 @@
   color: var(--text-primary);
   caret-color: var(--neon-cyan);
   cursor: none;
+  overflow-y: auto;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 240, 255, 0.2) transparent;
 }
 
-#notes-textarea::placeholder {
+#notes-editor:empty::before {
+  content: attr(data-placeholder);
   color: var(--text-dim);
   opacity: 0.5;
+  pointer-events: none;
 }
 
-#notes-textarea::-webkit-scrollbar {
+#notes-editor::-webkit-scrollbar {
   width: 4px;
 }
 
-#notes-textarea::-webkit-scrollbar-thumb {
+#notes-editor::-webkit-scrollbar-thumb {
   background: rgba(0, 240, 255, 0.2);
   border-radius: 2px;
 }
 
-#notes-textarea::selection {
+#notes-editor::selection {
   background: rgba(0, 240, 255, 0.2);
   color: #fff;
+}
+
+/* ─── Formatted content inside editor ────────────────────────────────────── */
+
+#notes-editor h1 {
+  font-size: 1.8em;
+  font-weight: 700;
+  margin: 0.4em 0 0.2em;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 10px rgba(0, 240, 255, 0.3);
+}
+
+#notes-editor h2 {
+  font-size: 1.4em;
+  font-weight: 600;
+  margin: 0.35em 0 0.15em;
+  color: var(--text-primary);
+}
+
+#notes-editor h3 {
+  font-size: 1.15em;
+  font-weight: 600;
+  margin: 0.3em 0 0.1em;
+  color: var(--text-primary);
+}
+
+#notes-editor p {
+  margin: 0.25em 0;
+}
+
+#notes-editor ul,
+#notes-editor ol {
+  margin: 0.3em 0;
+  padding-left: 1.6em;
+}
+
+#notes-editor li {
+  margin: 0.15em 0;
+}
+
+#notes-editor ul li::marker {
+  color: var(--neon-cyan);
+}
+
+#notes-editor ol li::marker {
+  color: var(--neon-cyan);
+}
+
+/* ─── Checkboxes ─────────────────────────────────────────────────────────── */
+
+.notes-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  cursor: none;
+  user-select: none;
+}
+
+.notes-checkbox input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid rgba(0, 240, 255, 0.4);
+  border-radius: 3px;
+  background: rgba(0, 240, 255, 0.05);
+  cursor: none;
+  flex-shrink: 0;
+  position: relative;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.notes-checkbox input[type="checkbox"]:hover {
+  border-color: var(--neon-cyan);
+}
+
+.notes-checkbox input[type="checkbox"]:checked {
+  background: rgba(0, 240, 255, 0.15);
+  border-color: var(--neon-cyan);
+}
+
+.notes-checkbox input[type="checkbox"]:checked::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0px;
+  width: 6px;
+  height: 10px;
+  border: solid var(--neon-cyan);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.notes-checkbox-text {
+  flex: 1;
+  outline: none;
+  min-width: 0;
+}
+
+.notes-checkbox.checked .notes-checkbox-text {
+  text-decoration: line-through;
+  opacity: 0.5;
 }

@@ -268,7 +268,42 @@
           <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
         </button>
       </div>
-      <textarea id="notes-textarea" spellcheck="false" placeholder="Type anything..."></textarea>
+      <div class="notes-toolbar">
+        <select id="notes-font-family" title="Font family">
+          <option value="'Share Tech Mono', monospace">Monospace</option>
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="'Times New Roman', serif">Times New Roman</option>
+          <option value="'Courier New', monospace">Courier New</option>
+        </select>
+        <select id="notes-font-size" title="Font size">
+          <option value="1">12px</option>
+          <option value="2">13px</option>
+          <option value="3" selected>16px</option>
+          <option value="4">18px</option>
+          <option value="5">24px</option>
+          <option value="6">28px</option>
+        </select>
+        <span class="notes-toolbar-sep"></span>
+        <button class="notes-fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button class="notes-fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button class="notes-fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+        <span class="notes-toolbar-sep"></span>
+        <button class="notes-fmt-btn" data-cmd="formatBlock" data-value="h1" title="Heading 1">H1</button>
+        <button class="notes-fmt-btn" data-cmd="formatBlock" data-value="h2" title="Heading 2">H2</button>
+        <button class="notes-fmt-btn" data-cmd="formatBlock" data-value="h3" title="Heading 3">H3</button>
+        <span class="notes-toolbar-sep"></span>
+        <button class="notes-fmt-btn" data-cmd="insertUnorderedList" title="Bullet list">
+          <svg viewBox="0 0 16 16" width="14" height="14"><circle cx="2.5" cy="3" r="1.5" fill="currentColor"/><circle cx="2.5" cy="8" r="1.5" fill="currentColor"/><circle cx="2.5" cy="13" r="1.5" fill="currentColor"/><rect x="6" y="2" width="9" height="2" rx="0.5" fill="currentColor"/><rect x="6" y="7" width="9" height="2" rx="0.5" fill="currentColor"/><rect x="6" y="12" width="9" height="2" rx="0.5" fill="currentColor"/></svg>
+        </button>
+        <button class="notes-fmt-btn" data-cmd="insertOrderedList" title="Numbered list">
+          <svg viewBox="0 0 16 16" width="14" height="14"><text x="1" y="4.5" font-size="5" fill="currentColor" font-family="sans-serif">1.</text><text x="1" y="9.5" font-size="5" fill="currentColor" font-family="sans-serif">2.</text><text x="1" y="14.5" font-size="5" fill="currentColor" font-family="sans-serif">3.</text><rect x="6" y="2" width="9" height="2" rx="0.5" fill="currentColor"/><rect x="6" y="7" width="9" height="2" rx="0.5" fill="currentColor"/><rect x="6" y="12" width="9" height="2" rx="0.5" fill="currentColor"/></svg>
+        </button>
+        <button class="notes-fmt-btn" data-cmd="insertCheckbox" title="Checkbox">
+          <svg viewBox="0 0 16 16" width="14" height="14"><rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M4 8l3 3 5-6" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+        </button>
+      </div>
+      <div id="notes-editor" contenteditable="true" spellcheck="false" data-placeholder="Type anything..."></div>
     </div>
   </div>
 

@@ -77,7 +77,7 @@ export function initSearch() {
   document.addEventListener('keydown', (e) => {
     if (document.activeElement !== input && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
       // Don't steal focus from notes scratchpad
-      if (document.activeElement?.id === 'notes-textarea') return;
+      if (document.activeElement?.id === 'notes-editor') return;
       input.focus();
     }
   });
