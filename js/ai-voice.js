@@ -275,7 +275,7 @@ function speakElevenLabs(text, apiKey, voiceId) {
             stability: 0.6,
             similarity_boost: 0.6,
             style: 0.4,
-            speed: 0.80,
+            speed: 0.75,
           },
         }),
       });
