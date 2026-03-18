@@ -4,28 +4,52 @@ import { getSceneRefs, setFpsLimit } from './city.js';
 
 const STORAGE_KEY = 'neotab-settings';
 
+const GROUPS = [
+  { id: 'visual',  label: 'Visual' },
+  { id: 'ai',      label: 'AI / Chat' },
+  { id: 'voice',   label: 'Voice' },
+];
+
 const SETTINGS = [
-  { id: 'bloom-strength',  label: 'Bloom',     min: 0, max: 15,  step: 0.5, default: 7 },
-  { id: 'bloom-radius',    label: 'Bloom Rad',  min: 0, max: 3,   step: 0.1, default: 1.0 },
-  { id: 'grain-opacity',   label: 'Grain',     min: 0, max: 1,   step: 0.05, default: 0.4 },
-  { id: 'exposure',        label: 'Exposure',  min: 0.1, max: 3,  step: 0.1, default: 1.0 },
-  { id: 'fog-far',         label: 'Fog Dist',  min: 500, max: 5000, step: 100, default: 2700 },
-  { id: 'emissive',        label: 'Emissive',  min: 0, max: 2,   step: 0.1, default: 0.4 },
-  { id: 'fps-limit',       label: 'FPS Cap',   min: 10, max: 120, step: 5, default: 30 },
-  { id: 'groq-enabled', label: 'Groq Chat', type: 'toggle', default: false },
-  { id: 'groq-key',     label: 'Groq Key',  type: 'password', default: '', placeholder: 'API key' },
-  { id: 'elevenlabs-enabled', label: 'ElevenLabs TTS', type: 'toggle', default: true },
-  { id: 'elevenlabs-key',  label: 'ElevenLabs Key', type: 'password', default: '', placeholder: 'API key' },
-  { id: 'elevenlabs-voice', label: 'EL Voice ID',   type: 'text',     default: 'dXtC3XhB9GtPusIpNtQx', placeholder: 'Voice ID' },
-  { id: 'fallback-voice', label: 'Fallback Voice', type: 'select', default: 'Google US English',
+  // ── Visual ──
+  { id: 'bloom-strength',  label: 'Bloom',     min: 0, max: 15,  step: 0.5, default: 7, group: 'visual' },
+  { id: 'bloom-radius',    label: 'Bloom Rad',  min: 0, max: 3,   step: 0.1, default: 1.0, group: 'visual' },
+  { id: 'grain-opacity',   label: 'Grain',     min: 0, max: 1,   step: 0.05, default: 0.4, group: 'visual' },
+  { id: 'exposure',        label: 'Exposure',  min: 0.1, max: 3,  step: 0.1, default: 1.0, group: 'visual' },
+  { id: 'fog-far',         label: 'Fog Dist',  min: 500, max: 5000, step: 100, default: 2700, group: 'visual' },
+  { id: 'emissive',        label: 'Emissive',  min: 0, max: 2,   step: 0.1, default: 0.4, group: 'visual' },
+  { id: 'fps-limit',       label: 'FPS Cap',   min: 10, max: 120, step: 5, default: 30, group: 'visual' },
+
+  // ── AI / Chat ──
+  { id: 'groq-enabled', label: 'Groq Chat', type: 'toggle', default: false, group: 'ai' },
+  { id: 'groq-key',     label: 'Groq Key',  type: 'password', default: '', placeholder: 'API key', group: 'ai' },
+
+  // ── Voice ──
+  { id: 'elevenlabs-enabled', label: 'ElevenLabs TTS', type: 'toggle', default: true, group: 'voice' },
+  { id: 'elevenlabs-key',  label: 'ElevenLabs Key', type: 'password', default: '', placeholder: 'API key', group: 'voice' },
+  { id: 'elevenlabs-voice', label: 'EL Voice ID',   type: 'text',     default: 'dXtC3XhB9GtPusIpNtQx', placeholder: 'Voice ID', group: 'voice' },
+  { id: 'elevenlabs-model', label: 'EL Model', type: 'select', default: 'eleven_turbo_v2', group: 'voice',
+    getOptions() {
+      return [
+        { value: 'eleven_turbo_v2', label: 'Turbo v2' },
+        { value: 'eleven_multilingual_v2', label: 'Multilingual v2' },
+        { value: 'eleven_monolingual_v1', label: 'Monolingual v1' },
+      ];
+    }
+  },
+  { id: 'elevenlabs-stability',  label: 'EL Stability',  min: 0, max: 1, step: 0.05, default: 0.6, group: 'voice' },
+  { id: 'elevenlabs-similarity', label: 'EL Similarity', min: 0, max: 1, step: 0.05, default: 0.6, group: 'voice' },
+  { id: 'elevenlabs-style',     label: 'EL Style',      min: 0, max: 1, step: 0.05, default: 0.4, group: 'voice' },
+  { id: 'elevenlabs-speed',     label: 'EL Speed',      min: 0.5, max: 2, step: 0.05, default: 0.75, group: 'voice' },
+  { id: 'fallback-voice', label: 'Fallback Voice', type: 'select', default: 'Google US English', group: 'voice',
     getOptions() {
       const voices = window.speechSynthesis?.getVoices() || [];
       return voices.map(v => ({ value: v.name, label: `${v.name} (${v.lang})` }));
     }
   },
-  { id: 'voice-rate',    label: 'Voice Speed',  min: 0.5, max: 2,   step: 0.05, default: 0.85 },
-  { id: 'voice-pitch',   label: 'Voice Pitch',  min: 0.5, max: 2,   step: 0.05, default: 1.15 },
-  { id: 'voice-volume',  label: 'Voice Volume', min: 0,   max: 1,   step: 0.05, default: 0.6 },
+  { id: 'voice-rate',    label: 'Voice Speed',  min: 0.5, max: 2,   step: 0.05, default: 0.85, group: 'voice' },
+  { id: 'voice-pitch',   label: 'Voice Pitch',  min: 0.5, max: 2,   step: 0.05, default: 1.15, group: 'voice' },
+  { id: 'voice-volume',  label: 'Voice Volume', min: 0,   max: 1,   step: 0.05, default: 0.6, group: 'voice' },
 ];
 
 let refs = null;
@@ -48,125 +72,149 @@ export function initSettings() {
 
   const saved = loadSaved();
 
-  for (const s of SETTINGS) {
-    const val = saved[s.id] !== undefined ? saved[s.id] : s.default;
-    const row = document.createElement('div');
-    row.className = 'setting-row';
+  // Render settings grouped by section
+  for (const group of GROUPS) {
+    const groupSettings = SETTINGS.filter(s => s.group === group.id);
+    if (!groupSettings.length) continue;
 
+    // Section wrapper
+    const section = document.createElement('div');
+    section.className = 'settings-section';
+    section.dataset.group = group.id;
+
+    // Collapsible section header
     const header = document.createElement('div');
-    header.className = 'setting-header';
+    header.className = 'settings-section-title';
+    header.innerHTML = `<span>${group.label}</span><span class="settings-section-chevron">&#9662;</span>`;
+    header.addEventListener('click', () => {
+      section.classList.toggle('collapsed');
+    });
+    section.appendChild(header);
 
-    const label = document.createElement('span');
-    label.className = 'setting-label';
-    label.textContent = s.label;
+    // Section content
+    const content = document.createElement('div');
+    content.className = 'settings-section-content';
 
-    header.appendChild(label);
+    for (const s of groupSettings) {
+      const val = saved[s.id] !== undefined ? saved[s.id] : s.default;
+      const row = document.createElement('div');
+      row.className = 'setting-row';
 
-    if (s.type === 'toggle') {
-      // Toggle switch
-      const toggle = document.createElement('label');
-      toggle.className = 'setting-toggle';
+      const rowHeader = document.createElement('div');
+      rowHeader.className = 'setting-header';
 
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.className = 'setting-checkbox';
-      checkbox.checked = !!val;
-      checkbox.dataset.settingId = s.id;
+      const label = document.createElement('span');
+      label.className = 'setting-label';
+      label.textContent = s.label;
 
-      const track = document.createElement('span');
-      track.className = 'toggle-track';
+      rowHeader.appendChild(label);
 
-      toggle.appendChild(checkbox);
-      toggle.appendChild(track);
+      if (s.type === 'toggle') {
+        const toggleLabel = document.createElement('label');
+        toggleLabel.className = 'setting-toggle';
 
-      checkbox.addEventListener('change', (e) => {
-        applySetting(s.id, e.target.checked);
-        clearTimeout(saveDebounceTimer);
-        saveDebounceTimer = setTimeout(saveAll, 300);
-      });
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'setting-checkbox';
+        checkbox.checked = !!val;
+        checkbox.dataset.settingId = s.id;
 
-      header.appendChild(toggle);
-      row.appendChild(header);
-    } else if (s.type === 'text' || s.type === 'password') {
-      // Text / password input
-      const input = document.createElement('input');
-      input.type = s.type;
-      input.className = 'setting-text';
-      input.value = val;
-      input.dataset.settingId = s.id;
-      if (s.placeholder) input.placeholder = s.placeholder;
+        const track = document.createElement('span');
+        track.className = 'toggle-track';
 
-      input.addEventListener('input', (e) => {
-        applySetting(s.id, e.target.value);
-        clearTimeout(saveDebounceTimer);
-        saveDebounceTimer = setTimeout(saveAll, 300);
-      });
+        toggleLabel.appendChild(checkbox);
+        toggleLabel.appendChild(track);
 
-      row.appendChild(header);
-      row.appendChild(input);
-    } else if (s.type === 'select') {
-      const select = document.createElement('select');
-      select.className = 'setting-select';
-      select.dataset.settingId = s.id;
+        checkbox.addEventListener('change', (e) => {
+          applySetting(s.id, e.target.checked);
+          clearTimeout(saveDebounceTimer);
+          saveDebounceTimer = setTimeout(saveAll, 300);
+        });
 
-      const populate = () => {
-        const opts = s.getOptions ? s.getOptions() : [];
-        select.innerHTML = '';
-        for (const o of opts) {
-          const opt = document.createElement('option');
-          opt.value = o.value;
-          opt.textContent = o.label;
-          select.appendChild(opt);
+        rowHeader.appendChild(toggleLabel);
+        row.appendChild(rowHeader);
+      } else if (s.type === 'text' || s.type === 'password') {
+        const input = document.createElement('input');
+        input.type = s.type;
+        input.className = 'setting-text';
+        input.value = val;
+        input.dataset.settingId = s.id;
+        if (s.placeholder) input.placeholder = s.placeholder;
+
+        input.addEventListener('input', (e) => {
+          applySetting(s.id, e.target.value);
+          clearTimeout(saveDebounceTimer);
+          saveDebounceTimer = setTimeout(saveAll, 300);
+        });
+
+        row.appendChild(rowHeader);
+        row.appendChild(input);
+      } else if (s.type === 'select') {
+        const select = document.createElement('select');
+        select.className = 'setting-select';
+        select.dataset.settingId = s.id;
+
+        const populate = () => {
+          const opts = s.getOptions ? s.getOptions() : [];
+          select.innerHTML = '';
+          for (const o of opts) {
+            const opt = document.createElement('option');
+            opt.value = o.value;
+            opt.textContent = o.label;
+            select.appendChild(opt);
+          }
+          const sv = saved[s.id] !== undefined ? saved[s.id] : s.default;
+          if ([...select.options].some(o => o.value === sv)) select.value = sv;
+        };
+        populate();
+
+        if (s.id === 'fallback-voice' && window.speechSynthesis) {
+          window.speechSynthesis.addEventListener('voiceschanged', populate);
         }
-        const sv = saved[s.id] !== undefined ? saved[s.id] : s.default;
-        if ([...select.options].some(o => o.value === sv)) select.value = sv;
-      };
-      populate();
 
-      // Re-populate when browser voices load async
-      if (s.id === 'fallback-voice' && window.speechSynthesis) {
-        window.speechSynthesis.addEventListener('voiceschanged', populate);
+        select.addEventListener('change', (e) => {
+          applySetting(s.id, e.target.value);
+          clearTimeout(saveDebounceTimer);
+          saveDebounceTimer = setTimeout(saveAll, 300);
+        });
+
+        row.appendChild(rowHeader);
+        row.appendChild(select);
+      } else {
+        // Slider
+        const value = document.createElement('span');
+        value.className = 'setting-value';
+        value.id = `val-${s.id}`;
+        value.textContent = formatValue(s, val);
+        rowHeader.appendChild(value);
+
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.className = 'setting-slider';
+        slider.min = s.min;
+        slider.max = s.max;
+        slider.step = s.step;
+        slider.value = val;
+        slider.dataset.settingId = s.id;
+
+        slider.addEventListener('input', (e) => {
+          const v = parseFloat(e.target.value);
+          value.textContent = formatValue(s, v);
+          applySetting(s.id, v);
+          clearTimeout(saveDebounceTimer);
+          saveDebounceTimer = setTimeout(saveAll, 300);
+        });
+
+        row.appendChild(rowHeader);
+        row.appendChild(slider);
       }
 
-      select.addEventListener('change', (e) => {
-        applySetting(s.id, e.target.value);
-        clearTimeout(saveDebounceTimer);
-        saveDebounceTimer = setTimeout(saveAll, 300);
-      });
-
-      row.appendChild(header);
-      row.appendChild(select);
-    } else {
-      // Slider
-      const value = document.createElement('span');
-      value.className = 'setting-value';
-      value.id = `val-${s.id}`;
-      value.textContent = formatValue(s, val);
-      header.appendChild(value);
-
-      const slider = document.createElement('input');
-      slider.type = 'range';
-      slider.className = 'setting-slider';
-      slider.min = s.min;
-      slider.max = s.max;
-      slider.step = s.step;
-      slider.value = val;
-      slider.dataset.settingId = s.id;
-
-      slider.addEventListener('input', (e) => {
-        const v = parseFloat(e.target.value);
-        value.textContent = formatValue(s, v);
-        applySetting(s.id, v);
-        clearTimeout(saveDebounceTimer);
-        saveDebounceTimer = setTimeout(saveAll, 300);
-      });
-
-      row.appendChild(header);
-      row.appendChild(slider);
+      content.appendChild(row);
+      applySetting(s.id, val);
     }
 
-    container.appendChild(row);
-    applySetting(s.id, val);
+    section.appendChild(content);
+    container.appendChild(section);
   }
 
   // Cache elements for saveAll

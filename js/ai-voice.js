@@ -270,12 +270,12 @@ function speakElevenLabs(text, apiKey, voiceId) {
         },
         body: JSON.stringify({
           text: expressiveText(text),
-          model_id: 'eleven_turbo_v2',
+          model_id: getSetting('elevenlabs-model') || 'eleven_turbo_v2',
           voice_settings: {
-            stability: 0.6,
-            similarity_boost: 0.6,
-            style: 0.4,
-            speed: 0.75,
+            stability: getSetting('elevenlabs-stability') ?? 0.6,
+            similarity_boost: getSetting('elevenlabs-similarity') ?? 0.6,
+            style: getSetting('elevenlabs-style') ?? 0.4,
+            speed: getSetting('elevenlabs-speed') ?? 0.75,
           },
         }),
       });
