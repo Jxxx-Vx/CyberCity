@@ -1,10 +1,7 @@
 /* todos.css — Cyberpunk mission log panel + command results */
 
 #hud-todos {
-  position: fixed;
-  top: 600px;
-  right: 28px;
-  width: 220px;
+  width: 100%;
   padding: 10px 14px;
   opacity: 0; /* GSAP reveal */
 }
@@ -363,7 +360,7 @@ body.timer-done #hud-greeting {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 280px;
+  max-height: 220px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 240, 255, 0.5) transparent;

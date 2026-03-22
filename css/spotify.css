@@ -1,0 +1,239 @@
+/* spotify.css — Now Playing widget */
+
+#hud-spotify {
+  width: 100%;
+  padding: 10px 14px;
+  opacity: 0; /* GSAP reveal */
+}
+
+/* ─── Connect state ─────────────────────────────────────────────────────── */
+
+.spotify-state {
+  width: 100%;
+}
+
+#spotify-connect {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.spotify-label {
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.3);
+  text-transform: uppercase;
+}
+
+#spotify-connect-btn {
+  padding: 5px 18px;
+  background: transparent;
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  color: var(--neon-cyan);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  cursor: none;
+  transition: border-color 0.2s, box-shadow 0.2s, color 0.2s;
+}
+
+#spotify-connect-btn:hover {
+  border-color: rgba(0, 240, 255, 0.8);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.3);
+  color: #fff;
+}
+
+#spotify-connect-btn.error {
+  border-color: rgba(255, 45, 123, 0.6);
+  color: var(--neon-pink);
+}
+
+/* ─── Player state ──────────────────────────────────────────────────────── */
+
+#spotify-player {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  position: relative;
+}
+
+.spotify-top-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* Album art */
+#spotify-art {
+  width: 44px;
+  height: 44px;
+  border-radius: 3px;
+  object-fit: cover;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  box-shadow: 0 0 6px rgba(0, 240, 255, 0.1);
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.04);
+  transition: box-shadow 0.4s ease;
+}
+
+#hud-spotify:has(.spotify-badge.playing) #spotify-art {
+  box-shadow:
+    0 0 8px rgba(0, 240, 255, 0.2),
+    0 0 16px rgba(0, 240, 255, 0.08);
+}
+
+/* Info column */
+.spotify-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* Status badge */
+.spotify-badge {
+  font-size: 8px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  line-height: 1;
+  margin-bottom: 1px;
+}
+
+.spotify-badge.playing {
+  color: var(--neon-green);
+  text-shadow: 0 0 6px rgba(57, 255, 20, 0.3);
+}
+
+.spotify-badge.paused {
+  color: #f0c040;
+  text-shadow: 0 0 6px rgba(240, 192, 64, 0.3);
+}
+
+.spotify-badge.offline {
+  color: var(--text-dim);
+}
+
+/* Track & artist */
+.spotify-track {
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+.spotify-artist {
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+/* ─── Progress + time (full width below art+info) ───────────────────────── */
+
+.spotify-progress-bar {
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+#spotify-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--neon-cyan);
+  box-shadow: 0 0 4px var(--neon-cyan);
+  border-radius: 1px;
+  transition: width 0.3s linear;
+}
+
+.spotify-time-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  line-height: 1;
+  margin-top: 3px;
+}
+
+/* ─── Controls (compact) ────────────────────────────────────────────────── */
+
+.spotify-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 6px;
+}
+
+.spotify-ctrl-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: none;
+  transition: color 0.15s, filter 0.15s;
+}
+
+.spotify-ctrl-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.spotify-ctrl-btn:hover {
+  color: var(--neon-cyan);
+  filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.5));
+}
+
+.spotify-play-btn {
+  color: var(--text-primary);
+}
+
+.spotify-play-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.spotify-play-btn:hover {
+  color: var(--neon-cyan);
+}
+
+/* ─── Disconnect (hidden until hover) ───────────────────────────────────── */
+
+#spotify-disconnect {
+  font-size: 7px;
+  letter-spacing: 1.5px;
+  color: transparent;
+  text-transform: uppercase;
+  background: none;
+  border: none;
+  cursor: none;
+  padding: 0;
+  margin-top: 2px;
+  transition: color 0.2s;
+  align-self: flex-end;
+}
+
+#hud-spotify:hover #spotify-disconnect {
+  color: var(--text-dim);
+}
+
+#spotify-disconnect:hover {
+  color: var(--neon-pink) !important;
+}

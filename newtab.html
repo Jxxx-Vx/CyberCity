@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="css/chrome-bar.css">
   <link rel="stylesheet" href="css/notes.css">
   <link rel="stylesheet" href="css/ai-visual.css">
+  <link rel="stylesheet" href="css/spotify.css">
 </head>
 <body>
   <!-- Boot Sequence Overlay -->
@@ -154,6 +155,9 @@
       <div id="hud-bookmarks" class="hud-panel hud-box"></div>
     </div>
 
+    <!-- Right column: status, stocks, todos, spotify -->
+    <div id="hud-right-col">
+
     <!-- Right-side status panel -->
     <div id="hud-status" class="hud-panel hud-box">
       <div class="status-row">
@@ -227,6 +231,44 @@
         <button id="todo-clear">CLEAR DONE</button>
       </div>
     </div>
+
+    <!-- Spotify Now Playing -->
+    <div id="hud-spotify" class="hud-panel hud-box">
+      <div id="spotify-connect" class="spotify-state">
+        <div class="spotify-label">SPOTIFY</div>
+        <button id="spotify-connect-btn">CONNECT</button>
+      </div>
+      <div id="spotify-player" class="spotify-state" style="display:none">
+        <div class="spotify-top-row">
+          <img id="spotify-art" src="" alt="" draggable="false">
+          <div class="spotify-info">
+            <span id="spotify-badge" class="spotify-badge offline">OFFLINE</span>
+            <div id="spotify-track" class="spotify-track">--</div>
+            <div id="spotify-artist" class="spotify-artist">--</div>
+          </div>
+        </div>
+        <div class="spotify-progress-bar"><div id="spotify-progress-fill"></div></div>
+        <div class="spotify-time-row">
+          <span id="spotify-time-now">0:00</span>
+          <span id="spotify-time-end">0:00</span>
+        </div>
+        <div class="spotify-controls">
+          <button id="spotify-prev" class="spotify-ctrl-btn" aria-label="Previous track">
+            <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" fill="currentColor"/></svg>
+          </button>
+          <button id="spotify-play" class="spotify-ctrl-btn spotify-play-btn" aria-label="Play/Pause">
+            <svg id="spotify-icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+            <svg id="spotify-icon-pause" viewBox="0 0 24 24" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" fill="currentColor"/></svg>
+          </button>
+          <button id="spotify-next" class="spotify-ctrl-btn" aria-label="Next track">
+            <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" fill="currentColor"/></svg>
+          </button>
+        </div>
+        <button id="spotify-disconnect">DISCONNECT</button>
+      </div>
+    </div>
+
+    </div><!-- /hud-right-col -->
 
     <!-- Audio visualizer toggle -->
     <button id="audio-toggle" class="hud-panel" aria-label="Toggle audio visualizer">

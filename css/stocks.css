@@ -1,10 +1,7 @@
 /* stocks.css — Cyberpunk stock ticker cards with sparkline graphs */
 
 #hud-stocks {
-  position: fixed;
-  top: 240px;
-  right: 28px;
-  width: 220px;
+  width: 100%;
   padding: 12px 14px;
   display: flex;
   flex-direction: column;

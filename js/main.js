@@ -17,6 +17,7 @@ import { initAssistantVisual, setVisualState } from './ai-visual.js';
 import { initVoiceAssistant } from './ai-voice.js';
 import { executeCommand } from './commands.js';
 import { getSceneRefs } from './city.js';
+import { initSpotify, pauseSpotify, resumeSpotify } from './spotify.js';
 
 async function init() {
   // Start loading city assets in background (no rendering yet)
@@ -42,6 +43,7 @@ async function init() {
   initTodos();
   initNotes();
   initAudioButton();
+  initSpotify();
 
   // Voice assistant — wire speech recognition to command execution + orb visual
   const vaIndicator = document.getElementById('va-indicator');
@@ -154,6 +156,19 @@ async function init() {
         ease: 'power2.out',
       }
     );
+    // Reveal Spotify widget (right side, below stocks)
+    const spotifyPanel = document.getElementById('hud-spotify');
+    gsap.fromTo(spotifyPanel,
+      { opacity: 0, filter: 'blur(8px)', x: 20 },
+      {
+        opacity: 1,
+        filter: 'blur(0px)',
+        x: 0,
+        duration: 0.6,
+        delay: 0.75,
+        ease: 'power2.out',
+      }
+    );
   } else {
     panels.forEach(p => { p.style.opacity = 1; });
     statusPanel.style.opacity = 1;
@@ -162,6 +177,7 @@ async function init() {
     document.getElementById('settings-wrapper').style.opacity = 1;
     document.getElementById('audio-toggle').style.opacity = 1;
     document.getElementById('chrome-bar').style.opacity = 1;
+    document.getElementById('hud-spotify').style.opacity = 1;
   }
 
   // ─── Apps grid dropdown toggle ──────────────────────────────────────────────
@@ -363,8 +379,10 @@ function showAvatar(imgEl, url) {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pauseRendering();
+    pauseSpotify();
   } else {
     resumeRendering();
+    resumeSpotify();
   }
 });
 

@@ -13,7 +13,9 @@
     "https://query1.finance.yahoo.com/*",
     "https://api.qrserver.com/*",
     "https://is.gd/*",
-    "https://www.googleapis.com/*"
+    "https://www.googleapis.com/*",
+    "https://api.spotify.com/*",
+    "https://accounts.spotify.com/*"
   ],
   "oauth2": {
     "client_id": "306508716825-367ma13ar9cjtduflsfmiq09pdnau48p.apps.googleusercontent.com",

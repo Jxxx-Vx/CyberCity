@@ -8,6 +8,7 @@ const GROUPS = [
   { id: 'visual',  label: 'Visual' },
   { id: 'ai',      label: 'AI / Chat' },
   { id: 'voice',   label: 'Voice' },
+  { id: 'spotify', label: 'Spotify' },
 ];
 
 const SETTINGS = [
@@ -50,6 +51,9 @@ const SETTINGS = [
   { id: 'voice-rate',    label: 'Voice Speed',  min: 0.5, max: 2,   step: 0.05, default: 0.85, group: 'voice' },
   { id: 'voice-pitch',   label: 'Voice Pitch',  min: 0.5, max: 2,   step: 0.05, default: 1.15, group: 'voice' },
   { id: 'voice-volume',  label: 'Voice Volume', min: 0,   max: 1,   step: 0.05, default: 0.6, group: 'voice' },
+
+  // ── Spotify ──
+  { id: 'spotify-client-id', label: 'Client ID', type: 'text', default: '', placeholder: 'Spotify App Client ID', group: 'spotify' },
 ];
 
 let refs = null;
