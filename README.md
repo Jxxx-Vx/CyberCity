@@ -43,7 +43,9 @@ An immersive cyberpunk-themed Chrome new tab page featuring a 3D procedurally-ge
 - **Status Panel** — Weather (wttr.in), battery level, network status, FPS counter, animated CPU/MEM/NET bars
 - **Stock Tickers** — SPY, Gold, and BTC with live prices, percentage change, and 1-month sparkline charts (Yahoo Finance)
 - **Mission Log** — Persistent todo list with drag-to-reorder, check-off, and tooltips
-- **Settings Gear** — Adjustable sliders for bloom, grain, exposure, fog distance, emissive intensity, FPS cap, plus Groq/ElevenLabs API keys and voice configuration
+- **Spotify Now Playing** — Live album art, track/artist info, progress bar, and playback controls (play/pause/skip) that control your desktop Spotify app via the Web API. PKCE OAuth — no backend needed
+- **Right-column collapse** — One-click toggle button to collapse/expand all right-side panels for an unobstructed city view
+- **Settings Gear** — Organized into collapsible sections (Visual, AI/Chat, Voice, Spotify) with adjustable sliders for bloom, grain, exposure, fog distance, emissive intensity, FPS cap, ElevenLabs voice tuning (stability, similarity, style, speed, model), plus API keys
 
 ### Interactive Commands
 Type `/` in the search bar to access commands:
@@ -79,7 +81,7 @@ Type `/` in the search bar to access commands:
   - "delete that" / "undo" — remove the last dictated text
   - "stop narrating" — return to normal VA mode
 - **TTS** — ElevenLabs (primary, if configured) with browser speechSynthesis fallback
-- **Configurable voice** — Fallback voice selection, speed, pitch, and volume via settings
+- **Configurable voice** — ElevenLabs model, stability, similarity boost, style, and speed sliders in settings. Fallback voice selection, speed, pitch, and volume via settings
 - **Randomized greetings & farewells** — 15+ variations each for personality
 
 ### Audio Visualizer
@@ -88,8 +90,18 @@ Type `/` in the search bar to access commands:
 - Beat detection drives bloom pulses, fog breathing, and building color shifts
 - Bass frequencies glow magenta, mids glow cyan, highs glow purple
 
+### Spotify Integration
+- **OAuth PKCE flow** — Authenticates with Spotify via `chrome.identity.launchWebAuthFlow`, no backend server required
+- **Now Playing widget** — Album art, track name, artist, animated progress bar with time display
+- **Playback controls** — Play/pause, next track, previous track — controls your desktop Spotify app remotely
+- **Auto-polling** — Updates every 5 seconds with smooth progress interpolation between polls
+- **Token management** — Auto-refreshes expired tokens, pause/resume polling on tab visibility
+- **Status indicators** — PLAYING (green), PAUSED (yellow), OFFLINE (dim)
+
 ### Notes Scratchpad
 - Tabbed interface — create, rename (double-click), and close tabs
+- Rich text formatting toolbar — font family, font size, bold, italic, underline, headings (H1/H2/H3), bullet/numbered lists, checkboxes
+- Keyboard shortcuts — Ctrl+B, Ctrl+I, Ctrl+U
 - Auto-saves to localStorage with 400ms debounce
 - Automatically migrates from single-note format to tabs
 
@@ -115,7 +127,8 @@ Type `/` in the search bar to access commands:
 - **Web Audio API** — Frequency analysis for the audio visualizer
 - **Web Speech API** — `webkitSpeechRecognition` for voice input, `SpeechSynthesis` for TTS fallback
 - **[Groq API](https://groq.com/)** — LLM conversational fallback (Llama 3.1, free tier)
-- **[ElevenLabs API](https://elevenlabs.io/)** — High-quality text-to-speech (optional)
+- **[ElevenLabs API](https://elevenlabs.io/)** — High-quality text-to-speech with configurable voice settings (optional)
+- **[Spotify Web API](https://developer.spotify.com/)** — Now playing, playback controls via OAuth PKCE (optional)
 - **Custom SDF Shaders** — Signed distance field rain droplet rendering
 
 All libraries are bundled locally — no external CDN dependencies at runtime.
@@ -144,7 +157,8 @@ neotab/
 │   ├── notes.js             # Tabbed scratchpad overlay
 │   ├── cursor.js            # Custom crosshair cursor
 │   ├── effects.js           # Grain, time-of-day color shifts
-│   ├── settings.js          # Visual settings panel
+│   ├── settings.js          # Settings panel (grouped sections: Visual, AI, Voice, Spotify)
+│   ├── spotify.js           # Spotify OAuth PKCE, now-playing polling, playback controls
 │   ├── ai-voice.js          # Voice assistant: speech recognition, LLM, narrate mode
 │   ├── ai-visual.js         # VA orb visual states (spawn, listen, respond, despawn)
 │   └── utils.js             # Shared helpers
@@ -159,7 +173,9 @@ neotab/
 │   ├── stocks.css           # Stock tickers, sparklines
 │   ├── todos.css            # Mission log, drag-drop
 │   ├── notes.css            # Notes overlay, tabs
-│   ├── settings.css         # Settings panel
+│   ├── settings.css         # Settings panel (collapsible sections)
+│   ├── spotify.css          # Spotify now-playing widget
+│   ├── ai-visual.css        # Voice assistant orb overlay
 │   └── audio.css            # Audio visualizer
 ├── lib/
 │   ├── gsap.min.js          # GSAP 3 (bundled)
@@ -192,7 +208,7 @@ neotab/
 | `identity` | Google OAuth sign-in for profile display |
 | `storage` | Persist account data via Chrome storage |
 
-**Host permissions** are scoped to specific APIs: Google Suggest, wttr.in (weather), Yahoo Finance (stocks), QR Server, is.gd (URL shortener), and Google APIs (OAuth profile).
+**Host permissions** are scoped to specific APIs: Google Suggest, wttr.in (weather), Yahoo Finance (stocks), QR Server, is.gd (URL shortener), Google APIs (OAuth profile), Spotify API & Accounts (playback).
 
 ---
 
@@ -206,6 +222,7 @@ All data is stored locally — nothing is sent to external servers beyond the li
 | `neotab-notes` | localStorage | Scratchpad tabs and content |
 | `neotab-settings` | localStorage | Visual settings, API keys, voice preferences |
 | `searchHistory` | chrome.storage | Search history |
+| `spotify_*` | chrome.storage.local | Spotify OAuth tokens and expiry |
 | `avatarUrl/Name/Email` | chrome.storage.local | Google profile cache |
 
 ---

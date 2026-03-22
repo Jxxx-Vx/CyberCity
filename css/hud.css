@@ -137,6 +137,70 @@
   display: none;
 }
 
+/* ─── Top-right toolbar ──────────────────────────────────────────────────── */
+
+#hud-toolbar {
+  position: fixed;
+  top: 20px;
+  right: 252px;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: auto;
+  transition: right 0.4s ease;
+}
+
+#hud-toolbar.collapsed {
+  right: 28px;
+}
+
+/* ─── Right column collapse toggle ───────────────────────────────────────── */
+
+#hud-right-toggle {
+  width: 36px;
+  height: 36px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: none;
+  padding: 0;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  opacity: 0; /* GSAP reveal */
+  pointer-events: auto;
+}
+
+#hud-right-toggle svg {
+  fill: var(--neon-cyan);
+  filter: drop-shadow(0 0 3px rgba(0, 240, 255, 0.3));
+  transition: transform 0.3s ease;
+}
+
+#hud-right-toggle:hover {
+  border-color: rgba(0, 240, 255, 0.6);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+}
+
+/* Chevron points right when collapsed (panels hidden) */
+#hud-right-toggle.collapsed svg {
+  transform: rotate(180deg);
+}
+
+/* Collapse the entire right column */
+#hud-right-col.collapsed {
+  transform: translateX(calc(100% + 40px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+#hud-right-col {
+  transition: transform 0.4s ease, opacity 0.3s ease;
+}
+
 /* ─── Right-side status panel ─────────────────────────────────────────────── */
 #hud-status {
   width: 100%;

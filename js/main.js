@@ -169,6 +169,19 @@ async function init() {
         ease: 'power2.out',
       }
     );
+    // Reveal right-column collapse toggle
+    const rightToggle = document.getElementById('hud-right-toggle');
+    gsap.fromTo(rightToggle,
+      { opacity: 0, filter: 'blur(8px)', x: 20 },
+      {
+        opacity: 1,
+        filter: 'blur(0px)',
+        x: 0,
+        duration: 0.6,
+        delay: 0.35,
+        ease: 'power2.out',
+      }
+    );
   } else {
     panels.forEach(p => { p.style.opacity = 1; });
     statusPanel.style.opacity = 1;
@@ -178,7 +191,18 @@ async function init() {
     document.getElementById('audio-toggle').style.opacity = 1;
     document.getElementById('chrome-bar').style.opacity = 1;
     document.getElementById('hud-spotify').style.opacity = 1;
+    document.getElementById('hud-right-toggle').style.opacity = 1;
   }
+
+  // ─── Right column collapse/expand toggle ──────────────────────────────────
+  const rightCol = document.getElementById('hud-right-col');
+  const rightToggleBtn = document.getElementById('hud-right-toggle');
+  const hudToolbar = document.getElementById('hud-toolbar');
+  rightToggleBtn.addEventListener('click', () => {
+    rightCol.classList.toggle('collapsed');
+    rightToggleBtn.classList.toggle('collapsed');
+    hudToolbar.classList.toggle('collapsed');
+  });
 
   // ─── Apps grid dropdown toggle ──────────────────────────────────────────────
   const appsBtn = document.getElementById('apps-grid-btn');

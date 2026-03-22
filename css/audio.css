@@ -1,10 +1,6 @@
 /* audio.css — Audio visualizer toggle button */
 
 #audio-toggle {
-  position: fixed;
-  top: 20px;
-  right: 300px;
-  z-index: 10;
   width: 36px;
   height: 36px;
   background: var(--panel-bg);
