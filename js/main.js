@@ -121,14 +121,7 @@ async function init() {
     const audioToggle = document.getElementById('audio-toggle');
     gsap.fromTo(audioToggle,
       { opacity: 0, filter: 'blur(8px)', x: 20 },
-      {
-        opacity: 1,
-        filter: 'blur(0px)',
-        x: 0,
-        duration: 0.6,
-        delay: 0.45,
-        ease: 'power2.out',
-      }
+      { opacity: 1, filter: 'blur(0px)', x: 0, duration: 0.6, delay: 0.45, ease: 'power2.out' }
     );
     // Reveal settings gear
     const settingsWrapper = document.getElementById('settings-wrapper');
@@ -188,10 +181,10 @@ async function init() {
     document.getElementById('hud-stocks').style.opacity = 1;
     document.getElementById('hud-todos').style.opacity = 1;
     document.getElementById('settings-wrapper').style.opacity = 1;
-    document.getElementById('audio-toggle').style.opacity = 1;
     document.getElementById('chrome-bar').style.opacity = 1;
     document.getElementById('hud-spotify').style.opacity = 1;
     document.getElementById('hud-right-toggle').style.opacity = 1;
+    document.getElementById('audio-toggle').style.opacity = 1;
   }
 
   // ─── Right column collapse/expand toggle ──────────────────────────────────

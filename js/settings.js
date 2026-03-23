@@ -54,6 +54,40 @@ const SETTINGS = [
 
   // ── Spotify ──
   { id: 'spotify-client-id', label: 'Client ID', type: 'text', default: '', placeholder: 'Spotify App Client ID', group: 'spotify' },
+
+  // ── Visualizer ──
+  { id: 'viz-style', label: 'Viz Style', type: 'select', default: 'line', group: 'spotify',
+    getOptions() {
+      return [
+        { value: 'line', label: 'Line Graph' },
+        { value: 'bars-dense', label: 'Bars (Dense)' },
+        { value: 'bars-medium', label: 'Bars (Medium)' },
+        { value: 'bars-wide', label: 'Bars (Wide)' },
+        { value: 'led', label: 'LED Grid' },
+        { value: 'radial', label: 'Radial' },
+        { value: 'fft', label: 'Full FFT' },
+        { value: 'outline', label: 'Outline Bars' },
+        { value: 'lumi', label: 'Lumi Bars' },
+      ];
+    }
+  },
+  { id: 'viz-3d-beams', label: '3D Beams', type: 'toggle', default: false, group: 'spotify' },
+  { id: 'viz-color', label: 'Viz Color', type: 'select', default: 'neon-city', group: 'spotify',
+    getOptions() {
+      return [
+        { value: 'neon-city', label: 'Neon City' },
+        { value: 'synthwave', label: 'Synthwave' },
+        { value: 'vaporwave', label: 'Vaporwave' },
+        { value: 'inferno', label: 'Inferno' },
+        { value: 'matrix', label: 'Matrix' },
+        { value: 'sunset', label: 'Sunset' },
+        { value: 'aurora', label: 'Aurora' },
+        { value: 'ice', label: 'Ice' },
+        { value: 'rainbow', label: 'Rainbow' },
+        { value: 'classic', label: 'Classic' },
+      ];
+    }
+  },
 ];
 
 let refs = null;

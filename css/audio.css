@@ -1,4 +1,31 @@
-/* audio.css — Audio visualizer toggle button */
+/* audio.css — Visualizer bar container + audio toggle button */
+
+/* ─── Bar visualizer container (bottom of screen) ────────────────────────────── */
+
+#visualizer-container {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 200px;
+  z-index: 7;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,1) 50%, rgba(0,0,0,0) 100%);
+  mask-image: linear-gradient(to top, rgba(0,0,0,1) 50%, rgba(0,0,0,0) 100%);
+}
+
+#visualizer-container.active {
+  opacity: 1;
+}
+
+#visualizer-container canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ─── Audio toggle button ────────────────────────────────────────────────────── */
 
 #audio-toggle {
   width: 36px;

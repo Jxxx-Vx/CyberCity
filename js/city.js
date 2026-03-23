@@ -310,7 +310,7 @@ function placeBuilding(modelName, x, z, scaleY, rotationDeg) {
   const dxC = x - (-50);
   const dzC = z - (-50);
   const distFromCenter = Math.sqrt(dxC * dxC + dzC * dzC);
-  const spotChance = distFromCenter < 300 ? 0.18 : distFromCenter < 600 ? 0.12 : 0.1;
+  const spotChance = distFromCenter < 300 ? 0.09 : distFromCenter < 600 ? 0.06 : 0.05;
   if (Math.random() < spotChance) {
     addSpotlight(x, scaleY * 60, z);
   }
