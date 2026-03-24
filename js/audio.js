@@ -377,7 +377,7 @@ function drawNativeBars() {
 
   for (let i = 0; i < numBars; i++) {
     const binIdx = i;
-    barHeights[i] = (smoothedBins[binIdx] || 0) * h * 0.9;
+    barHeights[i] = (smoothedBins[binIdx] || 0) * h * 0.5;
     leftXs[i] = halfW - (i + 1) * totalBarW + gap / 2;
     rightXs[i] = halfW + i * totalBarW + gap / 2;
   }
@@ -678,10 +678,17 @@ function bandEnergy(startHz, endHz) {
 // ─── audioMotion gradients & presets ────────────────────────────────────────────
 
 function registerGradients() {
+  const compress = .9; // full gradient reached at 60% bar height
   for (const [name, stops] of Object.entries(GRADIENT_STOPS)) {
-    motionAnalyzer.registerGradient(name, {
-      colorStops: stops.map(([pos, color]) => ({ color, pos })),
-    });
+    // Stretch positions so colors appear sooner; clamp to 1 and drop duplicates
+    const mapped = [];
+    for (const [pos, color] of stops) {
+      const p = Math.min(pos / compress, 1);
+      if (mapped.length === 0 || p > mapped[mapped.length - 1].pos) {
+        mapped.push({ color, pos: p });
+      }
+    }
+    motionAnalyzer.registerGradient(name, { colorStops: mapped });
   }
 }
 
