@@ -6,7 +6,7 @@
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
-  "permissions": ["topSites", "history", "bookmarks", "identity", "storage"],
+  "permissions": ["topSites", "history", "bookmarks", "identity", "storage", "nativeMessaging"],
   "host_permissions": [
     "https://suggestqueries.google.com/*",
     "https://wttr.in/*",

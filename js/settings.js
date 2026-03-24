@@ -56,6 +56,14 @@ const SETTINGS = [
   { id: 'spotify-client-id', label: 'Client ID', type: 'text', default: '', placeholder: 'Spotify App Client ID', group: 'spotify' },
 
   // ── Visualizer ──
+  { id: 'viz-source', label: 'Audio Source', type: 'select', default: 'native', group: 'spotify',
+    getOptions() {
+      return [
+        { value: 'native', label: 'System Audio (Native)' },
+        { value: 'display', label: 'Screen Share (Fallback)' },
+      ];
+    }
+  },
   { id: 'viz-style', label: 'Viz Style', type: 'select', default: 'line', group: 'spotify',
     getOptions() {
       return [
@@ -117,7 +125,7 @@ export function initSettings() {
 
     // Section wrapper
     const section = document.createElement('div');
-    section.className = 'settings-section';
+    section.className = 'settings-section collapsed';
     section.dataset.group = group.id;
 
     // Collapsible section header
