@@ -85,10 +85,34 @@ Type `/` in the search bar to access commands:
 - **Randomized greetings & farewells** — 15+ variations each for personality
 
 ### Audio Visualizer
-- Captures system audio via Chrome's tab picker
-- 1024-point FFT analysis across 6 frequency bands
-- Beat detection drives bloom pulses, fog breathing, and building color shifts
-- Bass frequencies glow magenta, mids glow cyan, highs glow purple
+Two capture modes — automatically selects the best available:
+
+| Mode | Source | Renderer |
+|------|--------|----------|
+| **Native** | WASAPI loopback via Chrome native messaging (zero UI prompt) | Custom canvas — 256 mirrored bars with audioMotion-compatible peak gravity/hold model |
+| **Display media** | `getDisplayMedia` tab picker (fallback) | [audioMotion-analyzer](https://audiomotion.dev/) — hardware-accelerated WebGL bars |
+
+**Visualizer styles** (switchable live in settings):
+
+| Style | Description |
+|-------|-------------|
+| `line` | Waveform with fill |
+| `bars-dense` | 256 dense round bars |
+| `bars-medium` | Medium-width round bars |
+| `bars-wide` | Wide spaced round bars |
+| `led` | LED segmented bars |
+| `radial` | Spinning radial display |
+| `fft` | Raw FFT spectrum |
+| `outline` | Outlined hollow bars |
+| `lumi` | Luminance bars with background fill |
+
+**Gradient color schemes** (10 presets): `neon-city`, `synthwave`, `vaporwave`, `inferno`, `matrix`, `sunset`, `aurora`, `ice`, `rainbow`, `classic`
+
+**Scene reactivity:**
+- Beat detection drives bloom pulses and fog breathing
+- Bass → magenta building glow, mids → cyan, highs → purple
+- Point lights shift to neon colors during playback
+- Optional **3D beam columns** — 40 neon pillars that rise and pulse with the music (toggle in settings)
 
 ### Spotify Integration
 - **OAuth PKCE flow** — Authenticates with Spotify via `chrome.identity.launchWebAuthFlow`, no backend server required
@@ -97,6 +121,7 @@ Type `/` in the search bar to access commands:
 - **Auto-polling** — Updates every 5 seconds with smooth progress interpolation between polls
 - **Token management** — Auto-refreshes expired tokens, pause/resume polling on tab visibility
 - **Status indicators** — PLAYING (green), PAUSED (yellow), OFFLINE (dim)
+- **Offline art** — Custom artwork displayed as the album thumbnail when nothing is playing
 
 ### Notes Scratchpad
 - Tabbed interface — create, rename (double-click), and close tabs
@@ -122,6 +147,7 @@ Type `/` in the search bar to access commands:
 ## Tech Stack
 
 - **[Three.js](https://threejs.org/)** — 3D rendering, post-processing (UnrealBloomPass), OrbitControls, OBJ model loading
+- **[audioMotion-analyzer](https://audiomotion.dev/)** — WebGL-accelerated audio visualizer (display media mode)
 - **[GSAP 3](https://greensock.com/gsap/)** — Animations, transitions, and tweens
 - **Chrome Extensions API** — topSites, history, bookmarks, identity (OAuth2), storage
 - **Web Audio API** — Frequency analysis for the audio visualizer
@@ -178,8 +204,9 @@ neotab/
 │   ├── ai-visual.css        # Voice assistant orb overlay
 │   └── audio.css            # Audio visualizer
 ├── lib/
-│   ├── gsap.min.js          # GSAP 3 (bundled)
-│   └── three/               # Three.js r170 + addons (bundled)
+│   ├── gsap.min.js              # GSAP 3 (bundled)
+│   ├── audioMotion-analyzer.js  # audioMotion-analyzer (bundled)
+│   └── three/                   # Three.js r170 + addons (bundled)
 └── assets/
     ├── fonts/               # Share Tech Mono
     ├── models/              # 20+ OBJ building models
