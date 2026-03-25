@@ -367,6 +367,7 @@ function updateWidget(data) {
     els.badge.className = 'spotify-badge offline';
     els.track.textContent = '--';
     els.artist.textContent = '--';
+    els.art.src = 'assets/default-art.jpg';
     els.progressFill.style.width = '0%';
     els.timeNow.textContent = '0:00';
     els.timeEnd.textContent = '0:00';
