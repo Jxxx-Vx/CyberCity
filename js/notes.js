@@ -54,7 +54,11 @@ function escapeHtml(str) {
 
 function loadState() {
   const migrated = migrateOldNotes();
-  return migrated || defaultState();
+  const result = migrated || defaultState();
+  for (const tab of result.tabs) {
+    tab.content = migrateOldCheckboxes(tab.content);
+  }
+  return result;
 }
 
 function saveState() {
@@ -80,47 +84,114 @@ function execFormat(cmd, value) {
   updateToolbarState();
 }
 
-function insertCheckbox() {
-  const label = document.createElement('label');
-  label.className = 'notes-checkbox';
-  label.contentEditable = 'false';
-  const cb = document.createElement('input');
-  cb.type = 'checkbox';
-  label.appendChild(cb);
-  const span = document.createElement('span');
-  span.className = 'notes-checkbox-text';
-  span.contentEditable = 'true';
-  span.textContent = 'Todo item';
-  label.appendChild(span);
-
+function insertChecklist() {
+  editorEl.focus();
   const sel = window.getSelection();
-  if (sel.rangeCount) {
-    const range = sel.getRangeAt(0);
-    range.collapse(false);
-    // Insert on a new line
-    range.insertNode(document.createElement('br'));
-    range.collapse(false);
-    range.insertNode(label);
-    // Move cursor after the checkbox
-    range.setStartAfter(label);
-    range.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(range);
-  } else {
-    editorEl.appendChild(document.createElement('br'));
-    editorEl.appendChild(label);
+  if (!sel.rangeCount) return;
+
+  const range = sel.getRangeAt(0);
+  const node = range.commonAncestorContainer;
+  const existing = (node.nodeType === 1 ? node : node.parentElement)?.closest?.('.notes-checklist');
+
+  // Toggle off: cursor is inside an existing checklist
+  if (existing) {
+    const frag = document.createDocumentFragment();
+    existing.querySelectorAll(':scope > li').forEach(li => {
+      const p = document.createElement('p');
+      p.innerHTML = li.innerHTML || '<br>';
+      frag.appendChild(p);
+    });
+    existing.replaceWith(frag);
+    scheduleSave();
+    return;
   }
+
+  // Insert a fresh checklist with one empty item
+  const ul = document.createElement('ul');
+  ul.className = 'notes-checklist';
+  const li = document.createElement('li');
+  li.appendChild(document.createElement('br'));
+  ul.appendChild(li);
+
+  range.deleteContents();
+  range.insertNode(ul);
+
+  const newRange = document.createRange();
+  newRange.setStart(li, 0);
+  newRange.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(newRange);
+
   scheduleSave();
 }
 
-function setupCheckboxListeners() {
-  editorEl.addEventListener('change', (e) => {
-    if (e.target.type === 'checkbox') {
-      const label = e.target.closest('.notes-checkbox');
-      if (label) label.classList.toggle('checked', e.target.checked);
-      scheduleSave();
-    }
+function handleChecklistMousedown(e) {
+  const li = e.target.closest?.('.notes-checklist > li');
+  if (!li) return;
+  const rect = li.getBoundingClientRect();
+  if (e.clientX - rect.left < 22) {
+    e.preventDefault();
+    li.classList.toggle('checked');
+    scheduleSave();
+  }
+}
+
+function attachEditorListeners() {
+  editorEl.addEventListener('input', scheduleSave);
+  editorEl.addEventListener('mousedown', handleChecklistMousedown);
+}
+
+// Clone-and-replace the editor element so the browser's per-element undo
+// stack is reset. Used on tab switches so Ctrl+Z can't reach across tabs.
+function replaceEditor(html) {
+  const fresh = editorEl.cloneNode(false);
+  fresh.innerHTML = html;
+  editorEl.replaceWith(fresh);
+  editorEl = fresh;
+  attachEditorListeners();
+}
+
+// Migrate legacy <label class="notes-checkbox"> structure to .notes-checklist <ul><li>
+function migrateOldCheckboxes(html) {
+  if (!html || !html.includes('notes-checkbox')) return html;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+
+  tmp.querySelectorAll('.notes-checkbox').forEach(label => {
+    const cb = label.querySelector('input[type="checkbox"]');
+    const text = label.querySelector('.notes-checkbox-text');
+    const ul = document.createElement('ul');
+    ul.className = 'notes-checklist';
+    const li = document.createElement('li');
+    if (cb?.checked) li.classList.add('checked');
+    li.innerHTML = text?.innerHTML?.trim() || '<br>';
+    ul.appendChild(li);
+    label.replaceWith(ul);
   });
+
+  // Strip <br> adjacent to checklists, then merge consecutive checklists
+  let changed = true;
+  while (changed) {
+    changed = false;
+    tmp.querySelectorAll('br').forEach(br => {
+      const prev = br.previousElementSibling;
+      const next = br.nextElementSibling;
+      if (prev?.matches?.('ul.notes-checklist') || next?.matches?.('ul.notes-checklist')) {
+        br.remove();
+        changed = true;
+      }
+    });
+    tmp.querySelectorAll('ul.notes-checklist').forEach(ul => {
+      const next = ul.nextElementSibling;
+      if (next?.matches?.('ul.notes-checklist')) {
+        while (next.firstChild) ul.appendChild(next.firstChild);
+        next.remove();
+        changed = true;
+      }
+    });
+  }
+
+  return tmp.innerHTML;
 }
 
 function setupToolbar() {
@@ -135,8 +206,8 @@ function setupToolbar() {
     btn.addEventListener('click', () => {
       const cmd = btn.dataset.cmd;
       const value = btn.dataset.value;
-      if (cmd === 'insertCheckbox') {
-        insertCheckbox();
+      if (cmd === 'insertChecklist') {
+        insertChecklist();
       } else if (cmd === 'formatBlock') {
         // Toggle heading: if already that heading, revert to paragraph
         const current = document.queryCommandValue('formatBlock');
@@ -189,6 +260,11 @@ function updateToolbarState() {
       btn.classList.toggle('active', current.toLowerCase() === btn.dataset.value);
     } else if (cmd === 'insertUnorderedList' || cmd === 'insertOrderedList') {
       btn.classList.toggle('active', document.queryCommandState(cmd));
+    } else if (cmd === 'insertChecklist') {
+      const sel = window.getSelection();
+      const node = sel.anchorNode;
+      const inChecklist = !!(node && (node.nodeType === 1 ? node : node.parentElement)?.closest?.('.notes-checklist'));
+      btn.classList.toggle('active', inChecklist);
     }
   });
 
@@ -255,12 +331,9 @@ export function initNotes() {
   // Load active tab content
   editorEl.innerHTML = getActiveTab().content;
 
-  // Auto-save on input (debounced)
-  editorEl.addEventListener('input', scheduleSave);
-
-  // Setup formatting toolbar
+  // Wire up listeners and toolbar
+  attachEditorListeners();
   setupToolbar();
-  setupCheckboxListeners();
 
   // Close button
   document.getElementById('notes-close')?.addEventListener('click', closeNotes);
@@ -298,7 +371,7 @@ function closeNotes() {
 export function switchTab(id) {
   getActiveTab().content = editorEl.innerHTML;
   state.activeTab = id;
-  editorEl.innerHTML = getActiveTab().content;
+  replaceEditor(getActiveTab().content);
   editorEl.focus();
   saveState();
   renderTabs();
@@ -310,7 +383,7 @@ export function addTab() {
   const name = `Tab ${state.tabs.length + 1}`;
   state.tabs.push({ id, name, content: '' });
   state.activeTab = id;
-  editorEl.innerHTML = '';
+  replaceEditor('');
   editorEl.focus();
   saveState();
   renderTabs();
@@ -323,7 +396,7 @@ function removeTab(id) {
   state.tabs.splice(idx, 1);
   if (state.activeTab === id) {
     state.activeTab = state.tabs[Math.min(idx, state.tabs.length - 1)].id;
-    editorEl.innerHTML = getActiveTab().content;
+    replaceEditor(getActiveTab().content);
   }
   saveState();
   renderTabs();

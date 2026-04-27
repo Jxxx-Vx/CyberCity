@@ -423,59 +423,62 @@
   color: var(--neon-cyan);
 }
 
-/* ─── Checkboxes ─────────────────────────────────────────────────────────── */
+/* ─── Checklist ──────────────────────────────────────────────────────────── */
 
-.notes-checkbox {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 0;
-  cursor: none;
-  user-select: none;
+#notes-editor ul.notes-checklist {
+  list-style: none;
+  margin: 0.3em 0;
+  padding-left: 0;
 }
 
-.notes-checkbox input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
+#notes-editor ul.notes-checklist li {
+  position: relative;
+  padding-left: 24px;
+  margin: 0.15em 0;
+  min-height: 1.6em;
+}
+
+#notes-editor ul.notes-checklist li::marker {
+  content: '';
+}
+
+#notes-editor ul.notes-checklist li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.35em;
+  width: 14px;
+  height: 14px;
   border: 1.5px solid rgba(0, 240, 255, 0.4);
   border-radius: 3px;
   background: rgba(0, 240, 255, 0.05);
   cursor: none;
-  flex-shrink: 0;
-  position: relative;
   transition: border-color 0.15s, background 0.15s;
 }
 
-.notes-checkbox input[type="checkbox"]:hover {
+#notes-editor ul.notes-checklist li:hover::before {
   border-color: var(--neon-cyan);
 }
 
-.notes-checkbox input[type="checkbox"]:checked {
+#notes-editor ul.notes-checklist li.checked::before {
   background: rgba(0, 240, 255, 0.15);
   border-color: var(--neon-cyan);
 }
 
-.notes-checkbox input[type="checkbox"]:checked::after {
+#notes-editor ul.notes-checklist li.checked::after {
   content: '';
   position: absolute;
-  left: 3px;
-  top: 0px;
-  width: 6px;
-  height: 10px;
+  left: 4px;
+  top: 0.4em;
+  width: 5px;
+  height: 9px;
   border: solid var(--neon-cyan);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+  pointer-events: none;
 }
 
-.notes-checkbox-text {
-  flex: 1;
-  outline: none;
-  min-width: 0;
-}
-
-.notes-checkbox.checked .notes-checkbox-text {
+#notes-editor ul.notes-checklist li.checked {
   text-decoration: line-through;
-  opacity: 0.5;
+  opacity: 0.55;
 }
