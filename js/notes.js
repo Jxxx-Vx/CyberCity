@@ -9,13 +9,15 @@ let tabsLeftBtn = null;
 let tabsRightBtn = null;
 let saveTimeout = null;
 let toolbarEl = null;
+let modifiedEl = null;
+let modifiedRefreshTimer = null;
 
 // Tab state: { tabs: [{ id, name, content }], activeTab: id }
 let state = null;
 
 function defaultState() {
   const id = Date.now();
-  return { tabs: [{ id, name: 'Tab 1', content: '' }], activeTab: id };
+  return { tabs: [{ id, name: 'Tab 1', content: '', lastModified: id }], activeTab: id };
 }
 
 function migrateOldNotes() {
@@ -57,6 +59,7 @@ function loadState() {
   const result = migrated || defaultState();
   for (const tab of result.tabs) {
     tab.content = migrateOldCheckboxes(tab.content);
+    if (typeof tab.lastModified !== 'number') tab.lastModified = tab.id || Date.now();
   }
   return result;
 }
@@ -289,9 +292,42 @@ function updateToolbarState() {
 }
 
 function scheduleSave() {
-  getActiveTab().content = editorEl.innerHTML;
+  const tab = getActiveTab();
+  tab.content = editorEl.innerHTML;
+  tab.lastModified = Date.now();
+  renderModified();
   clearTimeout(saveTimeout);
   saveTimeout = setTimeout(saveState, 400);
+}
+
+function formatRelativeTime(ts) {
+  if (!ts) return '';
+  const now = Date.now();
+  const diff = now - ts;
+  if (diff < 30_000) return 'just now';
+  if (diff < 60_000) return 'less than a minute ago';
+  if (diff < 3_600_000) {
+    const m = Math.floor(diff / 60_000);
+    return `${m} minute${m === 1 ? '' : 's'} ago`;
+  }
+  if (diff < 86_400_000) {
+    const h = Math.floor(diff / 3_600_000);
+    return `${h} hour${h === 1 ? '' : 's'} ago`;
+  }
+  const d = new Date(ts);
+  const now2 = new Date();
+  const sameYear = d.getFullYear() === now2.getFullYear();
+  const dateStr = d.toLocaleDateString(undefined, sameYear
+    ? { month: 'short', day: 'numeric' }
+    : { year: 'numeric', month: 'short', day: 'numeric' });
+  const timeStr = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return `${dateStr} at ${timeStr}`;
+}
+
+function renderModified() {
+  if (!modifiedEl) return;
+  const tab = getActiveTab();
+  modifiedEl.textContent = tab?.lastModified ? `Edited ${formatRelativeTime(tab.lastModified)}` : '';
 }
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
@@ -302,6 +338,7 @@ export function initNotes() {
   tabsEl = document.getElementById('notes-tabs');
   tabsLeftBtn = document.getElementById('notes-tabs-left');
   tabsRightBtn = document.getElementById('notes-tabs-right');
+  modifiedEl = document.getElementById('notes-modified');
   if (!overlayEl || !editorEl || !tabsEl) return;
 
   // Horizontal scroll with mouse wheel
@@ -358,12 +395,18 @@ export function toggleNotes() {
 function openNotes() {
   overlayEl.classList.add('open');
   editorEl.focus();
+  renderModified();
+  // Refresh the relative timestamp every 30s while the notes panel is open
+  clearInterval(modifiedRefreshTimer);
+  modifiedRefreshTimer = setInterval(renderModified, 30_000);
 }
 
 function closeNotes() {
   overlayEl.classList.remove('open');
   getActiveTab().content = editorEl.innerHTML;
   saveState();
+  clearInterval(modifiedRefreshTimer);
+  modifiedRefreshTimer = null;
 }
 
 // ─── Tab management ──────────────────────────────────────────────────────────
@@ -375,18 +418,20 @@ export function switchTab(id) {
   editorEl.focus();
   saveState();
   renderTabs();
+  renderModified();
 }
 
 export function addTab() {
   getActiveTab().content = editorEl.innerHTML;
   const id = Date.now();
   const name = `Tab ${state.tabs.length + 1}`;
-  state.tabs.push({ id, name, content: '' });
+  state.tabs.push({ id, name, content: '', lastModified: id });
   state.activeTab = id;
   replaceEditor('');
   editorEl.focus();
   saveState();
   renderTabs();
+  renderModified();
 }
 
 function removeTab(id) {
@@ -397,6 +442,7 @@ function removeTab(id) {
   if (state.activeTab === id) {
     state.activeTab = state.tabs[Math.min(idx, state.tabs.length - 1)].id;
     replaceEditor(getActiveTab().content);
+    renderModified();
   }
   saveState();
   renderTabs();

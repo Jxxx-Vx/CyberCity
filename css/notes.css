@@ -423,6 +423,21 @@
   color: var(--neon-cyan);
 }
 
+/* ─── Footer (last modified) ─────────────────────────────────────────────── */
+
+#notes-footer {
+  flex-shrink: 0;
+  padding: 4px 14px 6px;
+  border-top: 1px solid var(--panel-border);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  opacity: 0.6;
+  text-align: right;
+  user-select: none;
+}
+
 /* ─── Checklist ──────────────────────────────────────────────────────────── */
 
 #notes-editor ul.notes-checklist {
