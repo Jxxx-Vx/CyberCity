@@ -2,7 +2,7 @@
 
 import { getRenderedFrames } from './city.js';
 
-const WEATHER_URL = 'https://wttr.in/?format=%t+%C';
+const WEATHER_URL = 'https://wttr.in/?format=%t+%C&u';
 
 // Cached DOM elements (avoid getElementById inside intervals)
 let elTime, elDate, elGreeting, elWeather, elBattery, elNetwork, elFps;
@@ -91,7 +91,17 @@ async function fetchWeather() {
   try {
     const resp = await fetch(WEATHER_URL);
     const text = (await resp.text()).trim();
-    if (text && !text.includes('Unknown')) {
+    // wttr.in serves an HTML error/rate-limit page on failure; the %t+%C
+    // format is a short plain-text line. Reject anything that isn't OK,
+    // is HTML-shaped, empty, unknown, or implausibly long so we never dump
+    // raw markup into the HUD.
+    if (
+      resp.ok &&
+      text &&
+      text.length < 60 &&
+      !text.includes('<') &&
+      !text.includes('Unknown')
+    ) {
       elWeather.textContent = text.toUpperCase();
     } else {
       elWeather.textContent = '-- WEATHER';
