@@ -75,11 +75,12 @@ export function initSearch() {
 
   // Focus search on any keypress (when not already focused)
   document.addEventListener('keydown', (e) => {
-    if (document.activeElement !== input && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-      // Don't steal focus from notes scratchpad
-      if (document.activeElement?.id === 'notes-editor') return;
-      input.focus();
-    }
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey) return;
+    // Don't steal focus from any field the user is typing in (search bar itself,
+    // settings inputs, notes scratchpad, etc.)
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+    input.focus();
   });
 
   // Handle Enter, ArrowUp, ArrowDown, Escape

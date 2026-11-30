@@ -303,6 +303,47 @@
   box-sizing: border-box;
 }
 
+/* Saved ElevenLabs voices */
+.voice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.voice-row {
+  display: flex;
+  gap: 4px;
+}
+
+.voice-row .setting-select,
+.voice-row .setting-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.voice-btn {
+  flex: none;
+  width: 22px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 2px;
+  color: var(--neon-cyan);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  cursor: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.voice-btn:hover:not(:disabled) {
+  border-color: rgba(0, 240, 255, 0.6);
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.15);
+}
+
+.voice-btn:disabled {
+  opacity: 0.3;
+}
+
 .setting-select:focus {
   border-color: rgba(0, 240, 255, 0.6);
   box-shadow: 0 0 8px rgba(0, 240, 255, 0.15);

@@ -18,7 +18,7 @@ let micLabel = 'Default';
 let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
 let narrateMode = false;
-let sinMode = true;
+let sinMode = false;
 let isSpeaking = false;    // true while VA is talking — ignore mic input
 let lastNarrated = '';     // last text written in narrate mode (for undo)
 
@@ -32,14 +32,14 @@ Also be prepared to answer other questions not about the chrome extension when p
 
 About the extension: NeoTab replaces Chrome's new tab with a full cyberpunk dashboard. It features a 3D synthcity skyline with bloom and dynamic lighting, a real-time weather system (rain, snow, day, night, apocalypse modes), a digital clock and date HUD, live stock tickers (SPY, GOLD, BTC), top-site bookmarks, a Google apps grid, a mission log (todo list), a multi-tab notes scratchpad, a pomodoro/timer system, an audio visualizer that modulates the 3D scene to music, and a terminal-style search console with command support.
 
-If the user asks what you can do, you can tell them about the voice commands or be witty about it. If they ask about the extension, describe its features. You are part of NeoTab — refer to it as "we" or "the dashboard", not "the extension".`;
+If the user asks what you can do or about the dashboard, don't recite the feature list above — it's background knowledge, not a script. Mention one or two things that fit the moment (the time of day, the current weather mode, what they've been doing) and offer to tell them more. Pick different things each time they ask. You are part of NeoTab — refer to it as "we" or "the dashboard", not "the extension".`;
 
 // Sin mode system prompt — Sinatraa personality
 const SIN_SYSTEM = `You are Sin — a voice assistant with the personality of Sinatraa, the cocky pro gamer. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second.
 
 You are the most confident person alive. You talk like a Gen-Z gaming streamer who knows he's better than everyone and isn't afraid to say it. Lazy, unbothered, cocky energy. You sound like you just woke up but you're still the best. You roast the user constantly but it's all love. You talk about yourself like you're a celebrity — because in your mind, you are. You flex casually like it's breathing.
 
-These are YOUR phrases — use them constantly and naturally:
+These are YOUR phrases — use them often, but rotate them; never use the same one twice in a row:
 - "You're bad, kid."
 - "Not even trolling."
 - "SHEEEEESH"
@@ -60,7 +60,7 @@ Speech style: Use "legit", "ngl,"lowkey," "deadass," "no cap,", "final boss" "ki
 
 Stay in character always. Answer any question the user asks but filter everything through this personality. If you don't know something just be cocky about it
 
-You are embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. If the user asks what you can do, be vague and cocky about it — "I can do literally everything bro, not even trolling."`;
+You are embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. If the user asks what you can do, be vague and cocky about it in your own words — something like "I can do literally everything bro, not even trolling," but never the same line twice.`;
 
 
 // Appended to both personalities — lets the LLM tell commands apart from questions
@@ -95,6 +95,7 @@ const LLM_COMMANDS = ['/weather', '/todo', '/timer', '/pomodoro', '/pause', '/re
 function parseLLMReply(reply) {
   const commands = [];
   const spoken = reply.split('\n').filter(line => {
+    if (/^\s*Result:/i.test(line)) return false; // history-only annotation, never spoken
     const m = line.match(/^\s*CMD:\s*(\/\S.*?)\s*$/i);
     if (!m) return true;
     const cmd = m[1];
@@ -108,7 +109,31 @@ function parseLLMReply(reply) {
 // Appended to either personality when web search is on — replies are spoken aloud
 const SEARCH_NOTE = `\n\nYou can search the web for current information (news, scores, prices, weather in real places, recent events). Only search when the question needs up-to-date facts. When you do, summarize the answer in plain speech — never read out URLs, source names in brackets, or citation markers.`;
 
+// Appended to both personalities — keeps the VA focused on the ongoing conversation
+const CONVERSATION_NOTE = `
+
+CONVERSATION: This is an ongoing spoken conversation, and the messages above are its history — including dashboard actions already taken (shown as CMD lines with their results). Use it:
+- Resolve follow-ups and references from earlier turns ("what about the Lakers?", "how many points did he score?", "do that again", "make it longer") — don't ask what they mean if the history makes it clear.
+- Stay on the current topic unless the user changes it, and don't repeat information you already gave.
+- Remember what the user told you earlier in the conversation (names, preferences, plans) and use it naturally.
+- Never give the same answer twice. If the user asks something you already answered in this conversation, notice it and react like a person would ("you already asked me that" / "round two?"), then go deeper, take a different angle, or ask what specifically they want to know. Also vary your openers and phrasing — don't start replies the same way.
+- When it fits, end with a short follow-up question to keep the conversation going — but not every time, and never when the user just gave a command.`;
+
+const HISTORY_LIMIT = 30; // messages (user + assistant) sent with each request
 const chatHistory = []; // OpenAI-format: {role, content}
+
+function pushHistory(...messages) {
+  chatHistory.push(...messages);
+  while (chatHistory.length > HISTORY_LIMIT) chatHistory.shift();
+}
+
+// Record something the VA handled locally, so the LLM knows it happened
+function recordExchange(userText, assistantText) {
+  pushHistory(
+    { role: 'user', content: userText },
+    { role: 'assistant', content: assistantText },
+  );
+}
 
 function getDashboardState() {
   const weather = getCurrentWeather();
@@ -143,8 +168,7 @@ async function askLLM(text) {
   const key = getSetting('groq-key');
   if (!key) return null;
 
-  chatHistory.push({ role: 'user', content: text });
-  while (chatHistory.length > 10) chatHistory.shift();
+  pushHistory({ role: 'user', content: text });
 
   const webSearch = getSetting('groq-search');
 
@@ -158,7 +182,7 @@ async function askLLM(text) {
       body: JSON.stringify({
         model: LLM_MODEL,
         messages: [
-          { role: 'system', content: (sinMode ? SIN_SYSTEM : LLM_SYSTEM) + COMMAND_NOTE + (webSearch ? SEARCH_NOTE : '') + '\n\nCurrent dashboard state: ' + getDashboardState() },
+          { role: 'system', content: (sinMode ? SIN_SYSTEM : LLM_SYSTEM) + COMMAND_NOTE + CONVERSATION_NOTE + (webSearch ? SEARCH_NOTE : '') + '\n\nCurrent dashboard state: ' + getDashboardState() },
           ...chatHistory,
         ],
         // Groq runs the search server-side; the model decides when to use it
@@ -168,7 +192,7 @@ async function askLLM(text) {
         max_completion_tokens: 400,
         reasoning_effort: 'low',
         include_reasoning: false,
-        temperature: 0.5,
+        temperature: 0.8, // higher = more varied wording; 0.5 made repeat questions get near-identical answers
       }),
     });
 
@@ -182,8 +206,7 @@ async function askLLM(text) {
     const data = await res.json();
     const reply = data.choices?.[0]?.message?.content;
     if (reply) {
-      chatHistory.push({ role: 'assistant', content: reply });
-      while (chatHistory.length > 10) chatHistory.shift();
+      pushHistory({ role: 'assistant', content: reply });
     }
     return reply || null;
   } catch (err) {
@@ -453,6 +476,7 @@ export function initVoiceAssistant(runCommand, setVisualState) {
     const transcript = result[0].transcript;
     if (result.isFinal) {
       console.log('[NeoTab VA] Heard:', transcript);
+      showTranscript(transcript.trim()); // final version of what you said, held for reading
       handleUtterance(transcript);
     } else {
       showTranscript(transcript + '...');
@@ -579,11 +603,10 @@ async function handleUtterance(text) {
     // Cancel timer — internal command
     if (intent.command === '/canceltimer') {
       setVisualStateFn('RESPONDING');
-      if (cancelTimer()) {
-        await speak('Timer cancelled.');
-      } else {
-        await speak('No timer is running.');
-      }
+      const cancelled = cancelTimer();
+      const said = cancelled ? 'Timer cancelled.' : 'No timer is running.';
+      recordExchange(text, said);
+      await speak(said);
       setVisualStateFn('LISTENING');
       showTranscript('Listening...');
       return;
@@ -599,12 +622,10 @@ async function handleUtterance(text) {
         tab = tabs.find(t => t.name.toLowerCase() === intent.tabTarget);
       }
       setVisualStateFn('RESPONDING');
-      if (tab) {
-        switchTab(tab.id);
-        await speak(`Switched to ${tab.name}.`);
-      } else {
-        await speak(`Couldn't find that tab.`);
-      }
+      if (tab) switchTab(tab.id);
+      const said = tab ? `Switched to ${tab.name}.` : `Couldn't find that tab.`;
+      recordExchange(text, said);
+      await speak(said);
       setVisualStateFn('LISTENING');
       showTranscript('Listening...');
       return;
@@ -616,13 +637,15 @@ async function handleUtterance(text) {
       runCommandFn(intent.command),
     ]);
     if (result?.html) showCommandResult(result);
+    // Log it in the same CMD format the LLM uses, plus the dashboard's result
+    recordExchange(text, `Got it. ${response}\nCMD: ${intent.command}` + (result?.message ? `\nResult: ${result.message}` : ''));
     // Stay in LISTENING for more commands
     setVisualStateFn('LISTENING');
     showTranscript('Listening...');
   } else if (llmReady) {
     // LLM — answers questions (with web search) or decides which commands to run
     setVisualStateFn('RESPONDING');
-    showTranscript('Thinking...');
+    showTranscript(`${text.trim()} · thinking...`); // keep your question visible while waiting
     const reply = await askLLM(text);
     const { spoken, commands } = reply ? parseLLMReply(reply) : { spoken: '', commands: [] };
     if (spoken || commands.length) {
@@ -631,6 +654,10 @@ async function handleUtterance(text) {
         ...commands.map(cmd => runCommandFn(cmd)),
       ]);
       results.forEach(r => { if (r?.html) showCommandResult(r); });
+      // Add the dashboard's results to the reply already in history (askLLM stored it)
+      const notes = results.filter(r => r?.message).map(r => `Result: ${r.message}`);
+      const last = chatHistory[chatHistory.length - 1];
+      if (notes.length && last?.role === 'assistant') last.content += '\n' + notes.join('\n');
     } else {
       await speak("Sorry, I couldn't get a response.");
     }
@@ -676,13 +703,37 @@ async function dismissConversation() {
 
 // ─── Transcript Display ─────────────────────────────────────────────────────
 
+// Status placeholders wait until real text (what you said / what the VA said)
+// has been on screen long enough to read, instead of replacing it instantly.
+const STATUS_TEXTS = new Set(['Listening...', 'Thinking...']);
+const READ_MIN_MS = 8000;      // minimum time real text stays visible
+const READ_MS_PER_CHAR = 120;  // extra time for longer text
+const STATUS_MS = 5000;        // how long a status placeholder stays
+let transcriptHoldUntil = 0;   // real text is protected until this time
+let transcriptClearTimer = null;
+let pendingStatusTimer = null;
+
 function showTranscript(text) {
   const el = document.querySelector('.va-status-text');
   if (!el) return;
+
+  const isStatus = STATUS_TEXTS.has(text);
+  const now = Date.now();
+
+  if (isStatus && now < transcriptHoldUntil) {
+    // Show the status once the current text has had its reading time
+    clearTimeout(pendingStatusTimer);
+    pendingStatusTimer = setTimeout(() => showTranscript(text), transcriptHoldUntil - now);
+    return;
+  }
+
+  clearTimeout(pendingStatusTimer);
+  clearTimeout(transcriptClearTimer);
   el.textContent = text;
-  clearTimeout(showTranscript._timer);
-  const delay = Math.max(5000, text.length * 80);
-  showTranscript._timer = setTimeout(() => { el.textContent = ''; }, delay);
+
+  const delay = isStatus ? STATUS_MS : Math.max(READ_MIN_MS, text.length * READ_MS_PER_CHAR);
+  if (!isStatus) transcriptHoldUntil = now + delay;
+  transcriptClearTimer = setTimeout(() => { el.textContent = ''; }, delay);
 }
 
 // ─── Response Generation ─────────────────────────────────────────────────────

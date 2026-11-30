@@ -29,11 +29,12 @@ const SETTINGS = [
   // ── Voice ──
   { id: 'elevenlabs-enabled', label: 'ElevenLabs TTS', type: 'toggle', default: true, group: 'voice' },
   { id: 'elevenlabs-key',  label: 'ElevenLabs Key', type: 'password', default: '', placeholder: 'API key', group: 'voice' },
-  { id: 'elevenlabs-voice', label: 'EL Voice ID',   type: 'text',     default: 'dXtC3XhB9GtPusIpNtQx', placeholder: 'Voice ID', group: 'voice' },
+  { id: 'elevenlabs-voice', label: 'EL Voice',      type: 'voice-list', default: 'dXtC3XhB9GtPusIpNtQx', group: 'voice' },
   { id: 'elevenlabs-model', label: 'EL Model', type: 'select', default: 'eleven_turbo_v2', group: 'voice',
     getOptions() {
       return [
         { value: 'eleven_v4', label: 'Eleven v4' },
+        { value: 'eleven_v4_turbo', label: 'Eleven v4 Turbo' },
         { value: 'eleven_turbo_v2', label: 'Turbo v2' },
         { value: 'eleven_multilingual_v2', label: 'Multilingual v2' },
         { value: 'eleven_monolingual_v1', label: 'Monolingual v1' },
@@ -228,6 +229,9 @@ export function initSettings() {
 
         row.appendChild(rowHeader);
         row.appendChild(select);
+      } else if (s.type === 'voice-list') {
+        row.appendChild(rowHeader);
+        row.appendChild(buildVoiceList(s, val));
       } else {
         // Slider
         const value = document.createElement('span');
@@ -270,6 +274,122 @@ export function initSettings() {
   cachedTexts = container.querySelectorAll('.setting-text');
   cachedToggles = container.querySelectorAll('.setting-checkbox');
   cachedSelects = container.querySelectorAll('.setting-select');
+}
+
+// ─── Saved ElevenLabs voices ─────────────────────────────────────────────────
+// The list of {name, id} pairs lives under its own key; the selected voice's ID
+// is stored as the normal 'elevenlabs-voice' setting, which ai-voice.js reads.
+
+const VOICES_KEY = 'neotab-el-voices';
+
+function loadVoices(currentId) {
+  try {
+    const list = JSON.parse(localStorage.getItem(VOICES_KEY) || 'null');
+    if (Array.isArray(list)) return list;
+  } catch { /* fall through */ }
+  // First run: seed with whatever voice ID was already in use
+  return currentId ? [{ name: 'Default', id: currentId }] : [];
+}
+
+function saveVoices(list) {
+  try { localStorage.setItem(VOICES_KEY, JSON.stringify(list)); } catch { /* ignore */ }
+}
+
+function buildVoiceList(s, currentId) {
+  let voices = loadVoices(currentId);
+  saveVoices(voices);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'voice-list';
+
+  // Picker row: dropdown + delete
+  const pickRow = document.createElement('div');
+  pickRow.className = 'voice-row';
+
+  const select = document.createElement('select');
+  select.className = 'setting-select'; // picked up by saveAll like any select
+  select.dataset.settingId = s.id;
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'voice-btn';
+  delBtn.type = 'button';
+  delBtn.textContent = '✕';
+  delBtn.title = 'Remove selected voice';
+
+  pickRow.append(select, delBtn);
+
+  // Add row: name + ID + add
+  const addRow = document.createElement('div');
+  addRow.className = 'voice-row';
+
+  const nameInput = document.createElement('input');
+  nameInput.className = 'setting-text'; // no settingId, so saveAll skips it
+  nameInput.placeholder = 'Name';
+
+  const idInput = document.createElement('input');
+  idInput.className = 'setting-text';
+  idInput.placeholder = 'Voice ID';
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'voice-btn';
+  addBtn.type = 'button';
+  addBtn.textContent = '+';
+  addBtn.title = 'Save voice';
+
+  addRow.append(nameInput, idInput, addBtn);
+
+  const render = (selectedId) => {
+    select.innerHTML = '';
+    for (const v of voices) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = v.name;
+      select.appendChild(opt);
+    }
+    if (voices.some(v => v.id === selectedId)) select.value = selectedId;
+    delBtn.disabled = voices.length === 0;
+  };
+
+  const commit = () => {
+    clearTimeout(saveDebounceTimer);
+    saveAll();
+  };
+
+  select.addEventListener('change', commit);
+
+  addBtn.addEventListener('click', () => {
+    const id = idInput.value.trim();
+    if (!id) { idInput.focus(); return; }
+    const name = nameInput.value.trim() || id;
+    const existing = voices.find(v => v.id === id);
+    if (existing) existing.name = name; // same ID → rename instead of duplicating
+    else voices.push({ name, id });
+    saveVoices(voices);
+    render(id);
+    commit();
+    nameInput.value = '';
+    idInput.value = '';
+  });
+
+  // Enter in either field saves
+  for (const input of [nameInput, idInput]) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); addBtn.click(); }
+    });
+  }
+
+  delBtn.addEventListener('click', () => {
+    const id = select.value;
+    if (!id) return;
+    voices = voices.filter(v => v.id !== id);
+    saveVoices(voices);
+    render(voices[0]?.id);
+    commit();
+  });
+
+  render(currentId);
+  wrap.append(pickRow, addRow);
+  return wrap;
 }
 
 function formatValue(setting, val) {
@@ -328,7 +448,7 @@ function saveAll() {
     data[s.dataset.settingId] = parseFloat(s.value);
   });
   texts.forEach(t => {
-    data[t.dataset.settingId] = t.value;
+    if (t.dataset.settingId) data[t.dataset.settingId] = t.value;
   });
   toggles.forEach(t => {
     data[t.dataset.settingId] = t.checked;
