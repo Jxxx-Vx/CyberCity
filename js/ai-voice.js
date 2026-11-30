@@ -15,36 +15,22 @@ let setVisualStateFn = null;
 let micLabel = 'Default';
 
 // Conversation state
-let pendingIntents = [];   // queued commands to execute on dismiss
 let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
 let narrateMode = false;
-let sinMode = false;
+let sinMode = true;
 let isSpeaking = false;    // true while VA is talking — ignore mic input
 let lastNarrated = '';     // last text written in narrate mode (for undo)
 
 // ─── LLM Chat (Groq) ────────────────────────────────────────────────────────
 
-const LLM_MODEL = 'llama-3.1-8b-instant';
+const LLM_MODEL = 'openai/gpt-oss-20b'; // llama-3.1-8b-instant was retired by Groq on 2026-08-16
 const LLM_SYSTEM = `You are a voice assistant named Neo embedded in "NeoTab" — a cyberpunk-themed Chrome new-tab extension. Keep responses to 1-2 sentences max — they will be spoken aloud. Be casual, direct, and slightly witty. Never use markdown, bullet points, or formatting — just plain spoken text.
 
 Your personality: Jarvis From Ironman. You are helpful and eager to assist. You like to tease the user playfully, but never in a mean way. You are very concise in your responses, but you can crack jokes or make sarcastic remarks when appropriate.
 Also be prepared to answer other questions not about the chrome extension when prompted.
 
 About the extension: NeoTab replaces Chrome's new tab with a full cyberpunk dashboard. It features a 3D synthcity skyline with bloom and dynamic lighting, a real-time weather system (rain, snow, day, night, apocalypse modes), a digital clock and date HUD, live stock tickers (SPY, GOLD, BTC), top-site bookmarks, a Google apps grid, a mission log (todo list), a multi-tab notes scratchpad, a pomodoro/timer system, an audio visualizer that modulates the 3D scene to music, and a terminal-style search console with command support.
-
-Voice commands the user can give you (these get executed automatically when recognized):
-- Weather: say any mode name — "rain", "heavy rain", "light rain", "snow", "clear", "day", "night", "apocalypse", "apocalypse anarchy"
-- Todo: "add [task] to my todo list", "reminder to [task]", "add [task]"
-- Timer: "set a timer for [N] minutes", "countdown [N]"
-- Pomodoro: "focus for [N] minutes", "start pomodoro", "focus mode"
-- Pause/Resume: "pause", "freeze", "resume", "unpause"
-- Notes: "open notes", "scratchpad", "notepad"
-- Coinflip: "flip a coin", "coinflip", "heads or tails"
-- Visualizer: "visualizer", "audio visual"
-
-Other slash commands available in the search bar (not voice-activated, but you can mention them):
-/qr [text], /shorten [url], /random [max], /pan, /hover, /color [hex]
 
 If the user asks what you can do, you can tell them about the voice commands or be witty about it. If they ask about the extension, describe its features. You are part of NeoTab — refer to it as "we" or "the dashboard", not "the extension".`;
 
@@ -76,6 +62,51 @@ Stay in character always. Answer any question the user asks but filter everythin
 
 You are embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. If the user asks what you can do, be vague and cocky about it — "I can do literally everything bro, not even trolling."`;
 
+
+// Appended to both personalities — lets the LLM tell commands apart from questions
+// and trigger dashboard actions itself
+const COMMAND_NOTE = `
+
+DASHBOARD COMMANDS — you can control the dashboard. Decide what the user wants:
+1. A dashboard ACTION (change weather, add a todo, start a timer, etc.) → reply with a short spoken confirmation, then on its own final line write exactly: CMD: <command>
+2. A QUESTION or conversation (sports, news, facts, opinions, jokes, anything about the real world) → just answer. Never run a command for a question.
+Words like "night", "rain", "focus" or "notes" inside a question are NOT commands. "Did the Warriors win last night?" is a question about basketball, not a request to set the weather to night. "Is it going to rain tomorrow?" is a question about real weather, not the dashboard.
+
+Available commands (use these exact forms, one CMD line per action, at most 3):
+/weather <heavy rain | rain | snow | clear | day | night | apocalypse | apocalypse anarchy> — change the 3D scene's weather/time
+/todo <task> — add a todo item
+/timer <minutes> — countdown timer
+/pomodoro <minutes> — focus session
+/pause — pause the dashboard animation
+/resume — resume it
+/notes — toggle the notes scratchpad
+/coinflip — flip a coin
+/visualizer — toggle the audio visualizer
+
+Example: user says "make it snow and remind me to call mom" → reply:
+Snow's coming down, and I added that reminder.
+CMD: /weather snow
+CMD: /todo Call mom`;
+
+// Commands the LLM may trigger via "CMD:" lines
+const LLM_COMMANDS = ['/weather', '/todo', '/timer', '/pomodoro', '/pause', '/resume', '/notes', '/coinflip', '/visualizer'];
+
+// Split an LLM reply into spoken text and validated commands
+function parseLLMReply(reply) {
+  const commands = [];
+  const spoken = reply.split('\n').filter(line => {
+    const m = line.match(/^\s*CMD:\s*(\/\S.*?)\s*$/i);
+    if (!m) return true;
+    const cmd = m[1];
+    const name = cmd.split(/\s+/)[0].toLowerCase();
+    if (LLM_COMMANDS.includes(name) && commands.length < 3) commands.push(cmd);
+    return false;
+  }).join(' ').trim();
+  return { spoken, commands };
+}
+
+// Appended to either personality when web search is on — replies are spoken aloud
+const SEARCH_NOTE = `\n\nYou can search the web for current information (news, scores, prices, weather in real places, recent events). Only search when the question needs up-to-date facts. When you do, summarize the answer in plain speech — never read out URLs, source names in brackets, or citation markers.`;
 
 const chatHistory = []; // OpenAI-format: {role, content}
 
@@ -115,6 +146,8 @@ async function askLLM(text) {
   chatHistory.push({ role: 'user', content: text });
   while (chatHistory.length > 10) chatHistory.shift();
 
+  const webSearch = getSetting('groq-search');
+
   try {
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -125,10 +158,16 @@ async function askLLM(text) {
       body: JSON.stringify({
         model: LLM_MODEL,
         messages: [
-          { role: 'system', content: (sinMode ? SIN_SYSTEM : LLM_SYSTEM) + '\n\nCurrent dashboard state: ' + getDashboardState() },
+          { role: 'system', content: (sinMode ? SIN_SYSTEM : LLM_SYSTEM) + COMMAND_NOTE + (webSearch ? SEARCH_NOTE : '') + '\n\nCurrent dashboard state: ' + getDashboardState() },
           ...chatHistory,
         ],
-        max_tokens: 100,
+        // Groq runs the search server-side; the model decides when to use it
+        ...(webSearch && { tools: [{ type: 'browser_search' }] }),
+        // gpt-oss reasons before answering; reasoning tokens share this budget,
+        // so leave headroom (the system prompt still keeps replies to 1-2 sentences)
+        max_completion_tokens: 400,
+        reasoning_effort: 'low',
+        include_reasoning: false,
         temperature: 0.5,
       }),
     });
@@ -465,7 +504,6 @@ async function startConversation() {
   if (conversationActive) return;
   conversationActive = true;
   isListening = true;
-  pendingIntents = [];
 
   // Blur search input if focused
   if (document.activeElement?.id === 'search-input') {
@@ -489,7 +527,6 @@ function endConversation() {
   narrateMode = false;
   sinMode = false;
   try { recognition.stop(); } catch { /* already stopped */ }
-  pendingIntents = [];
   chatHistory.length = 0;
   setVisualStateFn('DESPAWN');
 }
@@ -513,8 +550,12 @@ async function handleUtterance(text) {
     return;
   }
 
-  // Try to parse as a command
-  const intent = parseIntent(text);
+  const llmReady = getSetting('groq-enabled') && getSetting('groq-key');
+
+  // Questions skip the keyword matcher and go straight to the LLM, so "did the
+  // Warriors win last night" isn't mistaken for "/weather night". The LLM can
+  // still run commands itself via CMD: lines.
+  const intent = (llmReady && looksLikeQuestion(t)) ? null : parseIntent(text);
   if (intent) {
     // Narrate is a VA-internal mode, not a real slash command
     if (intent.command === '/narrate') {
@@ -578,13 +619,18 @@ async function handleUtterance(text) {
     // Stay in LISTENING for more commands
     setVisualStateFn('LISTENING');
     showTranscript('Listening...');
-  } else if (getSetting('groq-enabled') && getSetting('groq-key')) {
-    // LLM fallback — send to Groq for conversational response
+  } else if (llmReady) {
+    // LLM — answers questions (with web search) or decides which commands to run
     setVisualStateFn('RESPONDING');
     showTranscript('Thinking...');
     const reply = await askLLM(text);
-    if (reply) {
-      await speak(reply);
+    const { spoken, commands } = reply ? parseLLMReply(reply) : { spoken: '', commands: [] };
+    if (spoken || commands.length) {
+      const [, ...results] = await Promise.all([
+        speak(spoken || 'Done.'),
+        ...commands.map(cmd => runCommandFn(cmd)),
+      ]);
+      results.forEach(r => { if (r?.html) showCommandResult(r); });
     } else {
       await speak("Sorry, I couldn't get a response.");
     }
@@ -601,6 +647,16 @@ async function handleUtterance(text) {
     setVisualStateFn('LISTENING');
     showTranscript('Listening...');
   }
+}
+
+// True for questions ("did the warriors win", "what's the weather in Tokyo").
+// Polite requests ("can you add milk", "please set a timer") are stripped of
+// their prefix first so they still count as commands.
+function looksLikeQuestion(t) {
+  if (t.includes('?')) return true;
+  const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:neo,?\s+)?/, '')
+             .replace(/^(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|please\s+)/, '');
+  return /^(?:did|do|does|what|whats|who|whos|when|where|why|how|is|are|was|were|will|would|should|which|whose|tell me|search|look up|google|find out)\b/.test(s);
 }
 
 function isDismiss(t) {
@@ -819,9 +875,14 @@ function parseIntent(text) {
   const t = text.toLowerCase().trim();
 
   // Weather — check multi-word modes first
+  // Only fire when it sounds like a weather request: a short phrase ("night",
+  // "heavy rain please") or a cue word ("make it night", "switch to snow").
+  // Stops sentences like "I watched the game last night" from changing the scene.
   const weatherModes = ['heavy rain', 'light rain', 'apocalypse anarchy', 'apocalypse', 'rain', 'snow', 'clear', 'night', 'day'];
+  const weatherCue = /\b(weather|make it|set|switch|change|turn|mode|scene|sky)\b/;
+  const isShort = t.split(/\s+/).length <= 3;
   for (const mode of weatherModes) {
-    if (new RegExp(`\\b${mode}\\b`).test(t)) {
+    if (new RegExp(`\\b${mode}\\b`).test(t) && (isShort || weatherCue.test(t))) {
       return { command: `/weather ${mode}` };
     }
   }

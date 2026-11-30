@@ -167,7 +167,6 @@ All libraries are bundled locally — no external CDN dependencies at runtime.
 neotab/
 ├── newtab.html              # Main entry point
 ├── manifest.json            # Chrome extension manifest v3
-├── background.js            # Service worker
 ├── js/
 │   ├── main.js              # Orchestrator: boot → city init → UI
 │   ├── city.js              # 3D scene, buildings, drones, spotlights, hover mode

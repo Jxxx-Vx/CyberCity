@@ -24,6 +24,7 @@ const SETTINGS = [
   // ── AI / Chat ──
   { id: 'groq-enabled', label: 'Groq Chat', type: 'toggle', default: false, group: 'ai' },
   { id: 'groq-key',     label: 'Groq Key',  type: 'password', default: '', placeholder: 'API key', group: 'ai' },
+  { id: 'groq-search',  label: 'VA Web Search', type: 'toggle', default: true, group: 'ai' },
 
   // ── Voice ──
   { id: 'elevenlabs-enabled', label: 'ElevenLabs TTS', type: 'toggle', default: true, group: 'voice' },
@@ -32,6 +33,7 @@ const SETTINGS = [
   { id: 'elevenlabs-model', label: 'EL Model', type: 'select', default: 'eleven_turbo_v2', group: 'voice',
     getOptions() {
       return [
+        { value: 'eleven_v4', label: 'Eleven v4' },
         { value: 'eleven_turbo_v2', label: 'Turbo v2' },
         { value: 'eleven_multilingual_v2', label: 'Multilingual v2' },
         { value: 'eleven_monolingual_v1', label: 'Monolingual v1' },

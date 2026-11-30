@@ -25,7 +25,7 @@ export function resumeStocks() {
   stocksInterval = setInterval(fetchAll, 5 * 60 * 1000);
 }
 
-async function fetchAll() {
+function fetchAll() {
   for (const ticker of TICKERS) {
     fetchTicker(ticker);
   }
@@ -35,10 +35,15 @@ async function fetchTicker(ticker) {
   try {
     const url = `${YAHOO_BASE}${encodeURIComponent(ticker.query)}?interval=1d&range=1mo`;
     const res = await fetch(url);
+    if (!res.ok) return;  // 429/404/etc. — keep last good values, don't clobber
+
     const data = await res.json();
-    const result = data.chart.result[0];
+    const result = data?.chart?.result?.[0];
+    const closeSeries = result?.indicators?.quote?.[0]?.close;
+    if (!result?.meta || !Array.isArray(closeSeries)) return;
+
     const meta = result.meta;
-    const closes = result.indicators.quote[0].close.filter(v => v != null);
+    const closes = closeSeries.filter(v => v != null);
 
     if (closes.length === 0) return;
 
@@ -73,6 +78,7 @@ function formatPrice(price, symbol) {
 function drawSparkline(canvasId, prices, isUp) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
+  if (prices.length < 2) return;  // need ≥2 points to span a line (avoids /0 in stepX)
 
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth;
