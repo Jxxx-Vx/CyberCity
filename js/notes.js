@@ -513,6 +513,7 @@ function renderTabs() {
       el.appendChild(close);
     }
 
+    enableTabDrag(el, tab.id);
     tabsEl.appendChild(el);
   }
 
@@ -526,6 +527,96 @@ function renderTabs() {
     const activeEl = tabsEl.querySelector('.notes-tab.active');
     if (activeEl) activeEl.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     updateTabArrows();
+  });
+}
+
+// ─── Tab drag-to-reorder ─────────────────────────────────────────────────────
+// Pointer events rather than native HTML5 drag-and-drop: native DnD stops
+// mousemove events, which would freeze the custom cursor (cursor.js) mid-drag.
+
+const DRAG_THRESHOLD = 5;   // px of movement before a press becomes a drag
+const EDGE_SCROLL_ZONE = 30; // px from the tab strip's edge that auto-scrolls
+const EDGE_SCROLL_STEP = 8;
+
+function enableTabDrag(el, tabId) {
+  // A drag ends with a click event on some browsers; ignore clicks right after a drag
+  let suppressClickUntil = 0;
+  el.addEventListener('click', (c) => {
+    if (Date.now() < suppressClickUntil) { c.stopPropagation(); c.preventDefault(); }
+  }, { capture: true });
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    // Leave the close button and the rename input alone
+    if (e.target.closest('.notes-tab-close, .notes-tab-rename')) return;
+
+    const startX = e.clientX;
+    const startScroll = tabsEl.scrollLeft;
+    let dragging = false;
+    let dropIndex = -1;
+
+    const others = () => [...tabsEl.querySelectorAll('.notes-tab')].filter(t => t !== el);
+    const clearMarkers = () => tabsEl.querySelectorAll('.drop-before, .drop-after')
+      .forEach(t => t.classList.remove('drop-before', 'drop-after'));
+
+    const onMove = (ev) => {
+      if (!dragging) {
+        if (Math.abs(ev.clientX - startX) < DRAG_THRESHOLD) return;
+        dragging = true;
+        el.setPointerCapture(ev.pointerId);
+        el.classList.add('dragging');
+        tabsEl.classList.add('reordering');
+      }
+
+      // Auto-scroll when dragging near either edge of an overflowing strip
+      const strip = tabsEl.getBoundingClientRect();
+      if (ev.clientX < strip.left + EDGE_SCROLL_ZONE) tabsEl.scrollLeft -= EDGE_SCROLL_STEP;
+      else if (ev.clientX > strip.right - EDGE_SCROLL_ZONE) tabsEl.scrollLeft += EDGE_SCROLL_STEP;
+
+      // Dragged tab follows the pointer
+      const dx = ev.clientX - startX + (tabsEl.scrollLeft - startScroll);
+      el.style.transform = `translateX(${dx}px)`;
+
+      // Drop position = how many other tabs' centres are left of the pointer
+      const rest = others();
+      dropIndex = rest.filter(t => {
+        const r = t.getBoundingClientRect();
+        return r.left + r.width / 2 < ev.clientX;
+      }).length;
+
+      clearMarkers();
+      const from = state.tabs.findIndex(t => t.id === tabId);
+      if (dropIndex === from) return; // no change — no marker
+      if (dropIndex < rest.length) rest[dropIndex].classList.add('drop-before');
+      else rest[rest.length - 1]?.classList.add('drop-after');
+    };
+
+    const onUp = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onUp);
+      if (!dragging) return; // plain click — let the normal click handlers run
+
+      suppressClickUntil = Date.now() + 250; // so dropping doesn't also switch tabs
+
+      clearMarkers();
+      tabsEl.classList.remove('reordering');
+      el.classList.remove('dragging');
+      el.style.transform = '';
+
+      const from = state.tabs.findIndex(t => t.id === tabId);
+      if (from >= 0 && dropIndex >= 0 && dropIndex !== from) {
+        const [moved] = state.tabs.splice(from, 1);
+        state.tabs.splice(dropIndex, 0, moved);
+        saveState();
+        renderTabs();
+      }
+    };
+
+    // On document, not the tab: a fast drag's first move can already be over another tab
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onUp);
   });
 }
 

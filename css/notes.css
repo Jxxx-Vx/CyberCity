@@ -189,6 +189,29 @@
   user-select: none;
 }
 
+/* Drag-to-reorder */
+.notes-tab.dragging {
+  z-index: 2;
+  opacity: 0.85;
+  color: var(--neon-cyan);
+  background: var(--panel-bg);
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
+  transition: none; /* follow the pointer without lag */
+}
+
+#notes-tabs.reordering .notes-tab:not(.dragging) {
+  transition: box-shadow 0.1s;
+}
+
+.notes-tab.drop-before {
+  box-shadow: inset 2px 0 0 var(--neon-cyan), -4px 0 8px -4px rgba(0, 240, 255, 0.6);
+}
+
+.notes-tab.drop-after {
+  box-shadow: inset -2px 0 0 var(--neon-cyan), 4px 0 8px -4px rgba(0, 240, 255, 0.6);
+}
+
 .notes-tab-rename {
   background: transparent;
   border: none;
