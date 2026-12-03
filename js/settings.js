@@ -9,6 +9,7 @@ const GROUPS = [
   { id: 'ai',      label: 'AI / Chat' },
   { id: 'voice',   label: 'Voice' },
   { id: 'spotify', label: 'Spotify' },
+  { id: 'visualizer', label: 'Visualizer' },
 ];
 
 const SETTINGS = [
@@ -59,7 +60,7 @@ const SETTINGS = [
   { id: 'spotify-client-id', label: 'Client ID', type: 'text', default: '', placeholder: 'Spotify App Client ID', group: 'spotify' },
 
   // ── Visualizer ──
-  { id: 'viz-source', label: 'Audio Source', type: 'select', default: 'native', group: 'spotify',
+  { id: 'viz-source', label: 'Audio Source', type: 'select', default: 'native', group: 'visualizer',
     getOptions() {
       return [
         { value: 'native', label: 'System Audio (Native)' },
@@ -67,7 +68,7 @@ const SETTINGS = [
       ];
     }
   },
-  { id: 'viz-style', label: 'Viz Style', type: 'select', default: 'line', group: 'spotify',
+  { id: 'viz-style', label: 'Style', type: 'select', default: 'line', group: 'visualizer',
     getOptions() {
       return [
         { value: 'line', label: 'Line Graph' },
@@ -82,8 +83,8 @@ const SETTINGS = [
       ];
     }
   },
-  { id: 'viz-3d-beams', label: '3D Beams', type: 'toggle', default: false, group: 'spotify' },
-  { id: 'viz-color', label: 'Viz Color', type: 'select', default: 'neon-city', group: 'spotify',
+  { id: 'viz-3d-beams', label: '3D Beams', type: 'toggle', default: false, group: 'visualizer' },
+  { id: 'viz-color', label: 'Color', type: 'select', default: 'neon-city', group: 'visualizer',
     getOptions() {
       return [
         { value: 'neon-city', label: 'Neon City' },
