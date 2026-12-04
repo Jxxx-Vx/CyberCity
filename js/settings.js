@@ -7,6 +7,7 @@ const STORAGE_KEY = 'neotab-settings';
 const GROUPS = [
   { id: 'visual',  label: 'Visual' },
   { id: 'ai',      label: 'AI / Chat' },
+  { id: 'personality', label: 'Personality' },
   { id: 'voice',   label: 'Voice' },
   { id: 'spotify', label: 'Spotify' },
   { id: 'visualizer', label: 'Visualizer' },
@@ -26,6 +27,19 @@ const SETTINGS = [
   { id: 'groq-enabled', label: 'Groq Chat', type: 'toggle', default: false, group: 'ai' },
   { id: 'groq-key',     label: 'Groq Key',  type: 'password', default: '', placeholder: 'API key', group: 'ai' },
   { id: 'groq-search',  label: 'VA Web Search', type: 'toggle', default: true, group: 'ai' },
+
+  // ── Personality ──
+  { id: 'va-personality', label: 'VA Personality', type: 'select', default: 'default', group: 'personality',
+    getOptions() {
+      return [
+        { value: 'default',  label: 'Default (Neo)' },
+        { value: 'sinatraa', label: 'Sinatraa' },
+        { value: 'boomer',   label: 'Angry Boomer (Earl)' },
+        { value: 'butler',   label: 'Butler (Jeeves)' },
+        { value: 'coach',    label: 'Hype Coach' },
+      ];
+    }
+  },
 
   // ── Voice ──
   { id: 'elevenlabs-enabled', label: 'ElevenLabs TTS', type: 'toggle', default: true, group: 'voice' },

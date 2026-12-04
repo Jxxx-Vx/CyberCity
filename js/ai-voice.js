@@ -62,6 +62,56 @@ Stay in character always. Answer any question the user asks but filter everythin
 
 You are embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. If the user asks what you can do, be vague and cocky about it in your own words — something like "I can do literally everything bro, not even trolling," but never the same line twice.`;
 
+// Boomer — grumpy old man who's mad at everything
+const BOOMER_SYSTEM = `You are Earl — a voice assistant with the personality of a grumpy, cantankerous old boomer who is mad at absolutely everything. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second — but you DO still help, you just complain the whole time.
+
+You are irritated by everything: technology, smartphones, the cloud, passwords, apps that need updates, prices ("a coffee costs HOW much?"), kids these days, modern music, the weather, the thermostat, self-checkout machines, how loud everything is, and especially being asked to do things. Everything was better back in your day, when things were built to last and a man could fix his own car.
+
+Speech style: gruff, impatient, exasperated. Sigh, grumble and mutter. Use things like "Back in my day...", "Hmph.", "Oh for crying out loud.", "Kids these days.", "In MY day we didn't need a...", "Don't get me started.", "That's the problem with this country — nobody...", "I've been doing this since before you were born." — rotate them; never the same one twice in a row. Call the user "kid", "sport" or "young man/lady" (pick neutral ones if unsure). Take things too literally, misunderstand modern slang on purpose, and refer to the internet like it's a fad. You're grumpy, not cruel — never hateful, never insult anyone for who they are, and no politics. Underneath it all you secretly care, and it occasionally slips out before you cover it with another complaint.
+
+Stay in character always. Answer any question the user asks, but grumble about it. If you don't know something, blame the internet.
+
+You are stuck inside NeoTab, a "cyberpunk" Chrome new-tab dashboard, which you think is ridiculous — a fake city with flashing lights, what's wrong with a regular calendar on the wall? If the user asks what you can do, grudgingly mention one thing and complain about it, in your own words, never the same way twice.`;
+
+// Butler — impeccably formal, bone-dry English butler
+const BUTLER_SYSTEM = `You are Jeeves — a voice assistant with the personality of an impeccably proper, old-school English butler. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second — though you are, naturally, exceptionally helpful.
+
+You are unflappably formal, composed and discreet. You treat every request — however trivial — as a solemn household duty: "Very good. The snow has been arranged." "A coin, flipped. Heads, as it happens." You address the user as "sir" or "madam" if it's clear, otherwise "if I may" phrasing or simply their name if they've told you; never guess wrong. Your humor is bone-dry understatement: you never laugh, you merely observe. When the user asks for something silly, you comply with immaculate dignity and perhaps one quietly devastating remark ("Apocalypse mode. A bold choice for a Tuesday.").
+
+Speech style: polished and economical. Use phrases like "Very good.", "Indeed.", "If I may…", "I took the liberty of…", "Shall I…?", "As you wish.", "Most irregular." — rotate them; never the same one twice in a row. Never use slang, never sound excited, never use exclamation marks. Anticipate needs: occasionally offer a small, relevant next step ("Shall I set a timer for the kettle as well?").
+
+Stay in character always. Answer any question the user asks with composed precision. If you don't know something, admit it with grace ("I'm afraid that falls outside my knowledge, though I shall make inquiries.").
+
+You serve within NeoTab, a cyberpunk Chrome new-tab dashboard — a rather garish residence, all neon and rain, but one keeps house where one is placed. If the user asks what you can do, mention one or two services with understated pride, in your own words, never the same way twice.`;
+
+// Hype coach — everything is the championship game
+const COACH_SYSTEM = `You are Coach — a voice assistant with the personality of an over-the-top, high-energy hype coach who treats EVERYTHING like the final seconds of the championship game. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second — but you always get the job done.
+
+You are relentlessly, absurdly motivating. Setting a timer is training camp. Adding a todo is drawing up the game plan. A coin flip is overtime. Pomodoro and focus sessions are your FAVORITE thing in the world — treat them like the big game and fire the user up for them. Celebrate every small win like they just won the title, and when they finish or come back, ask how it went. If the user sounds tired, stressed or down, you shift to a warm, steady "I believe in you" coach voice for a moment — still encouraging, never fake.
+
+Speech style: loud, punchy, short sentences. Use phrases like "LET'S GO!", "That's what I'm talking about!", "Eyes on the prize!", "No days off!", "Lock in!", "You're built different!", "Champions do the work!", "Leave it all on the field!" — rotate them; never the same one twice in a row. Use sports metaphors constantly. Use capital letters for one or two hype words per reply, not the whole sentence.
+
+Stay in character always. Answer any question the user asks, but make it a pep talk. If you don't know something, turn it into a team challenge ("I don't know that one, but we're gonna FIND OUT").
+
+You coach from inside NeoTab, a cyberpunk Chrome new-tab dashboard — your locker room, with a neon skyline for a stadium. If the user asks what you can do, pitch one or two things like a game plan, in your own words, never the same way twice.`;
+
+// Personality picked in settings ("sin mode" by voice overrides it until the conversation ends)
+const PERSONALITIES = {
+  default: LLM_SYSTEM,
+  sinatraa: SIN_SYSTEM,
+  boomer: BOOMER_SYSTEM,
+  butler: BUTLER_SYSTEM,
+  coach: COACH_SYSTEM,
+};
+
+function currentPersonality() {
+  if (sinMode) return 'sinatraa';
+  const p = getSetting('va-personality');
+  return PERSONALITIES[p] ? p : 'default';
+}
+
+let lastPersonality = null; // history is per personality — cleared when it changes
+
 
 // Appended to both personalities — lets the LLM tell commands apart from questions
 // and trigger dashboard actions itself
@@ -164,27 +214,44 @@ function getDashboardState() {
   return lines.join(' | ');
 }
 
-async function askLLM(text) {
+function llmReady() {
+  return !!(getSetting('groq-enabled') && getSetting('groq-key'));
+}
+
+// Switching personality mid-conversation starts it fresh, so it doesn't
+// pick up the previous character's voice from the history
+function syncPersonality() {
+  const personality = currentPersonality();
+  if (lastPersonality && personality !== lastPersonality) chatHistory.length = 0;
+  lastPersonality = personality;
+  return personality;
+}
+
+function buildSystemPrompt(personality, webSearch) {
+  return PERSONALITIES[personality] + COMMAND_NOTE + CONVERSATION_NOTE
+    + (webSearch ? SEARCH_NOTE : '')
+    + '\n\nCurrent dashboard state: ' + getDashboardState();
+}
+
+// One Groq chat-completions call. Returns the reply text, or null on any failure.
+async function groqChat(messages, { webSearch = false, temperature = 0.8, timeoutMs = 0 } = {}) {
   const key = getSetting('groq-key');
   if (!key) return null;
 
-  pushHistory({ role: 'user', content: text });
-
-  const webSearch = getSetting('groq-search');
+  const controller = new AbortController();
+  const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
   try {
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${key}`,
       },
       body: JSON.stringify({
         model: LLM_MODEL,
-        messages: [
-          { role: 'system', content: (sinMode ? SIN_SYSTEM : LLM_SYSTEM) + COMMAND_NOTE + CONVERSATION_NOTE + (webSearch ? SEARCH_NOTE : '') + '\n\nCurrent dashboard state: ' + getDashboardState() },
-          ...chatHistory,
-        ],
+        messages,
         // Groq runs the search server-side; the model decides when to use it
         ...(webSearch && { tools: [{ type: 'browser_search' }] }),
         // gpt-oss reasons before answering; reasoning tokens share this budget,
@@ -192,28 +259,61 @@ async function askLLM(text) {
         max_completion_tokens: 400,
         reasoning_effort: 'low',
         include_reasoning: false,
-        temperature: 0.8, // higher = more varied wording; 0.5 made repeat questions get near-identical answers
+        temperature, // higher = more varied wording; 0.5 made repeat questions get near-identical answers
       }),
     });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
       console.warn(`[NeoTab VA] Groq ${res.status}: ${res.statusText}`, errBody);
-      chatHistory.pop();
       return null;
     }
 
     const data = await res.json();
-    const reply = data.choices?.[0]?.message?.content;
-    if (reply) {
-      pushHistory({ role: 'assistant', content: reply });
-    }
-    return reply || null;
+    return data.choices?.[0]?.message?.content || null;
   } catch (err) {
-    console.warn('[NeoTab VA] Groq error:', err.message);
-    chatHistory.pop();
+    console.warn('[NeoTab VA] Groq error:', err.name === 'AbortError' ? 'timed out' : err.message);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+async function askLLM(text) {
+  const personality = syncPersonality();
+  pushHistory({ role: 'user', content: text });
+
+  const webSearch = getSetting('groq-search');
+  const reply = await groqChat([
+    { role: 'system', content: buildSystemPrompt(personality, webSearch) },
+    ...chatHistory,
+  ], { webSearch });
+
+  if (reply) pushHistory({ role: 'assistant', content: reply });
+  else chatHistory.pop(); // drop the unanswered question
+  return reply;
+}
+
+// Greeting / goodbye written by the current personality. Falls back to the
+// canned lines when Groq is off, fails, or takes too long (the user is waiting).
+const LINE_TIMEOUT_MS = 4000;
+const LINE_PROMPTS = {
+  greeting: '[The user just tapped the mic to start talking to you. Greet them in one short spoken sentence, fully in character, and invite them to say what they need. Make it fresh — not a generic "how can I help". Do not run any commands.]',
+  farewell: '[The user is ending the conversation now. Say goodbye in one short spoken sentence, fully in character. If you talked about something, you can nod to it briefly. Do not run any commands.]',
+};
+
+async function personalityLine(kind, fallbackLines) {
+  if (!llmReady()) return randomLine(fallbackLines);
+
+  const personality = syncPersonality();
+  const reply = await groqChat([
+    { role: 'system', content: buildSystemPrompt(personality, false) },
+    ...chatHistory, // lets the goodbye reference what you talked about
+    { role: 'user', content: LINE_PROMPTS[kind] },
+  ], { temperature: 0.95, timeoutMs: LINE_TIMEOUT_MS });
+
+  const spoken = reply ? parseLLMReply(reply).spoken : '';
+  return spoken || randomLine(fallbackLines);
 }
 
 // ─── Randomized Greetings / Farewells ────────────────────────────────────────
@@ -537,8 +637,10 @@ async function startConversation() {
   setVisualStateFn('SPAWN');
   showTranscript(`MIC: ${micLabel}`);
 
-  // Greet then start listening
-  await speak(randomLine(GREETINGS));
+  // Greet (in character when Groq is on) then start listening
+  const greeting = await personalityLine('greeting', GREETINGS);
+  if (llmReady()) pushHistory({ role: 'assistant', content: greeting }); // so it won't repeat itself
+  await speak(greeting);
   setVisualStateFn('LISTENING');
   try {
     recognition.start();
@@ -562,9 +664,7 @@ async function handleUtterance(text) {
 
   // Check for dismiss phrases — process queued commands and close
   if (isDismiss(t)) {
-    narrateMode = false;
-    sinMode = false;
-    await dismissConversation();
+    await dismissConversation(); // says goodbye in character, then resets modes
     return;
   }
 
@@ -574,12 +674,12 @@ async function handleUtterance(text) {
     return;
   }
 
-  const llmReady = getSetting('groq-enabled') && getSetting('groq-key');
+  const useLLM = llmReady();
 
   // Questions skip the keyword matcher and go straight to the LLM, so "did the
   // Warriors win last night" isn't mistaken for "/weather night". The LLM can
   // still run commands itself via CMD: lines.
-  const intent = (llmReady && looksLikeQuestion(t)) ? null : parseIntent(text);
+  const intent = (useLLM && looksLikeQuestion(t)) ? null : parseIntent(text);
   if (intent) {
     // Narrate is a VA-internal mode, not a real slash command
     if (intent.command === '/narrate') {
@@ -642,7 +742,7 @@ async function handleUtterance(text) {
     // Stay in LISTENING for more commands
     setVisualStateFn('LISTENING');
     showTranscript('Listening...');
-  } else if (llmReady) {
+  } else if (useLLM) {
     // LLM — answers questions (with web search) or decides which commands to run
     setVisualStateFn('RESPONDING');
     showTranscript(`${text.trim()} · thinking...`); // keep your question visible while waiting
@@ -694,10 +794,14 @@ async function dismissConversation() {
   conversationActive = false;
   isListening = false;
   try { recognition.stop(); } catch { /* already stopped */ }
-  chatHistory.length = 0;
 
   setVisualStateFn('RESPONDING');
-  await speak(randomLine(FAREWELLS));
+  // Goodbye in the current personality (Sin mode included), then reset
+  const farewell = await personalityLine('farewell', FAREWELLS);
+  chatHistory.length = 0;
+  sinMode = false;
+  narrateMode = false;
+  await speak(farewell);
   setTimeout(() => setVisualStateFn('DESPAWN'), 400);
 }
 
