@@ -20,6 +20,11 @@ Desktop.ini
 *.pem
 credentials.json
 
+# Personal VA personalities — loaded into Settings → Personality on this
+# machine only (see js/personalities.js); never committed
+personalities.local.json
+*.personality.txt
+
 # Build artifacts
 node_modules/
 dist/

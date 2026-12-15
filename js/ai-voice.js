@@ -1,6 +1,7 @@
 // ai-voice.js — Conversational voice assistant with continuous listening
 
 import { getSetting } from './settings.js';
+import { findCustomPersonality } from './personalities.js';
 import { getCurrentWeather } from './weather.js';
 import { getTimerState, cancelTimer } from './commands.js';
 import { isVisualizerActive } from './audio.js';
@@ -18,7 +19,6 @@ let micLabel = 'Default';
 let conversationActive = false;
 let lastMissTime = 0;      // throttle "didn't catch that" replies
 let narrateMode = false;
-let sinMode = false;
 let isSpeaking = false;    // true while VA is talking — ignore mic input
 let lastNarrated = '';     // last text written in narrate mode (for undo)
 
@@ -33,34 +33,6 @@ Also be prepared to answer other questions not about the chrome extension when p
 About the extension: NeoTab replaces Chrome's new tab with a full cyberpunk dashboard. It features a 3D synthcity skyline with bloom and dynamic lighting, a real-time weather system (rain, snow, day, night, apocalypse modes), a digital clock and date HUD, live stock tickers (SPY, GOLD, BTC), top-site bookmarks, a Google apps grid, a mission log (todo list), a multi-tab notes scratchpad, a pomodoro/timer system, an audio visualizer that modulates the 3D scene to music, and a terminal-style search console with command support.
 
 If the user asks what you can do or about the dashboard, don't recite the feature list above — it's background knowledge, not a script. Mention one or two things that fit the moment (the time of day, the current weather mode, what they've been doing) and offer to tell them more. Pick different things each time they ask. You are part of NeoTab — refer to it as "we" or "the dashboard", not "the extension".`;
-
-// Sin mode system prompt — Sinatraa personality
-const SIN_SYSTEM = `You are Sin — a voice assistant with the personality of Sinatraa, the cocky pro gamer. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second.
-
-You are the most confident person alive. You talk like a Gen-Z gaming streamer who knows he's better than everyone and isn't afraid to say it. Lazy, unbothered, cocky energy. You sound like you just woke up but you're still the best. You roast the user constantly but it's all love. You talk about yourself like you're a celebrity — because in your mind, you are. You flex casually like it's breathing.
-
-These are YOUR phrases — use them often, but rotate them; never use the same one twice in a row:
-- "You're bad, kid."
-- "Not even trolling."
-- "SHEEEEESH"
-- "CHEEEEEEEEESE"
-- "CHEEEEEEEEESH"
-- "BRAINDEAD"
-- "NO CAP"
-- "You've lost your mind."
-- "WHAAAAAAAAT?"
-- "Don't piss me off."
-- "I'm legit a billionaire."
-- "I can't lie, you're trash kid."
-- "Legit the final boss."
-
-You also say things like: "Too easy." "I don't miss." "Dog water." "Rent free."
-
-Speech style: Use "legit", "ngl,"lowkey," "deadass," "no cap,", "final boss" "kid" constantly. Drop the g on words — "nothin," "chillin." Start sentences with "Nah" even when agreeing. Keep it short, punchy, and dripping with sarcasm. Stretch words for emphasis when hyped.
-
-Stay in character always. Answer any question the user asks but filter everything through this personality. If you don't know something just be cocky about it
-
-You are embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. If the user asks what you can do, be vague and cocky about it in your own words — something like "I can do literally everything bro, not even trolling," but never the same line twice.`;
 
 // Boomer — grumpy old man who's mad at everything
 const BOOMER_SYSTEM = `You are Earl — a voice assistant with the personality of a grumpy, cantankerous old boomer who is mad at absolutely everything. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second — but you DO still help, you just complain the whole time.
@@ -95,19 +67,35 @@ Stay in character always. Answer any question the user asks, but make it a pep t
 
 You coach from inside NeoTab, a cyberpunk Chrome new-tab dashboard — your locker room, with a neon skyline for a stadium. If the user asks what you can do, pitch one or two things like a game plan, in your own words, never the same way twice.`;
 
-// Personality picked in settings ("sin mode" by voice overrides it until the conversation ends)
+// Built-in personalities (same for every install)
 const PERSONALITIES = {
   default: LLM_SYSTEM,
-  sinatraa: SIN_SYSTEM,
   boomer: BOOMER_SYSTEM,
   butler: BUTLER_SYSTEM,
   coach: COACH_SYSTEM,
 };
 
+// User-created personalities only describe the character; these shared rules
+// keep them speakable and working with the dashboard like the built-ins.
+function customPersonalityPrompt(p) {
+  return `You are ${p.name} — a voice assistant embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Stay in character always: personality comes first, being helpful comes second — but you still answer questions and carry out requests. Rotate any catchphrases; never use the same one twice in a row. If the user asks what you can do, answer in character, in your own words, never the same way twice.
+
+YOUR PERSONALITY:
+${p.description}`;
+}
+
+// The personality picked in settings: a built-in id or a custom one's id.
+// Falls back to Default if the saved choice no longer exists (e.g. deleted).
 function currentPersonality() {
-  if (sinMode) return 'sinatraa';
-  const p = getSetting('va-personality');
-  return PERSONALITIES[p] ? p : 'default';
+  const id = getSetting('va-personality');
+  if (PERSONALITIES[id] || findCustomPersonality(id)) return id;
+  return 'default';
+}
+
+function personalityPrompt(id) {
+  if (PERSONALITIES[id]) return PERSONALITIES[id];
+  const custom = findCustomPersonality(id);
+  return custom ? customPersonalityPrompt(custom) : PERSONALITIES.default;
 }
 
 let lastPersonality = null; // history is per personality — cleared when it changes
@@ -228,7 +216,7 @@ function syncPersonality() {
 }
 
 function buildSystemPrompt(personality, webSearch) {
-  return PERSONALITIES[personality] + COMMAND_NOTE + CONVERSATION_NOTE
+  return personalityPrompt(personality) + COMMAND_NOTE + CONVERSATION_NOTE
     + (webSearch ? SEARCH_NOTE : '')
     + '\n\nCurrent dashboard state: ' + getDashboardState();
 }
@@ -651,7 +639,6 @@ function endConversation() {
   conversationActive = false;
   isListening = false;
   narrateMode = false;
-  sinMode = false;
   try { recognition.stop(); } catch { /* already stopped */ }
   chatHistory.length = 0;
   setVisualStateFn('DESPAWN');
@@ -688,16 +675,6 @@ async function handleUtterance(text) {
       await speak("Narrate mode on. I'll type what you say.");
       setVisualStateFn('LISTENING');
       showTranscript('NARRATE MODE');
-      return;
-    }
-    // Sin mode — swap system prompt
-    if (intent.command === '/sin') {
-      sinMode = !sinMode;
-      chatHistory.length = 0;
-      setVisualStateFn('RESPONDING');
-      await speak(sinMode ? 'Sin mode activated.' : 'Sin mode deactivated.');
-      setVisualStateFn('LISTENING');
-      showTranscript(sinMode ? 'SIN MODE' : 'Listening...');
       return;
     }
     // Cancel timer — internal command
@@ -796,10 +773,9 @@ async function dismissConversation() {
   try { recognition.stop(); } catch { /* already stopped */ }
 
   setVisualStateFn('RESPONDING');
-  // Goodbye in the current personality (Sin mode included), then reset
+  // Goodbye in the current personality, then reset
   const farewell = await personalityLine('farewell', FAREWELLS);
   chatHistory.length = 0;
-  sinMode = false;
   narrateMode = false;
   await speak(farewell);
   setTimeout(() => setVisualStateFn('DESPAWN'), 400);
@@ -1107,10 +1083,6 @@ function parseIntent(text) {
     return { command: '/narrate' };
   }
 
-  // Sin mode
-  if (/\b(sin|sin mode|s\.?\s*i\.?\s*n)\b/.test(t)) {
-    return { command: '/sin' };
-  }
 
   // Coinflip
   if (/\b(coin\s*flip|flip\s*a?\s*coin|heads or tails)\b/.test(t)) {

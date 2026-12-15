@@ -1,6 +1,11 @@
 // settings.js — Collapsible settings panel for visual parameters
 
 import { getSceneRefs, setFpsLimit } from './city.js';
+import {
+  BUILTIN_PERSONALITIES, MAX_DESCRIPTION_LENGTH,
+  loadCustomPersonalities, saveCustomPersonalities, isBuiltinPersonality,
+  importLocalPersonalities,
+} from './personalities.js';
 
 const STORAGE_KEY = 'neotab-settings';
 
@@ -29,17 +34,7 @@ const SETTINGS = [
   { id: 'groq-search',  label: 'VA Web Search', type: 'toggle', default: true, group: 'ai' },
 
   // ── Personality ──
-  { id: 'va-personality', label: 'VA Personality', type: 'select', default: 'default', group: 'personality',
-    getOptions() {
-      return [
-        { value: 'default',  label: 'Default (Neo)' },
-        { value: 'sinatraa', label: 'Sinatraa' },
-        { value: 'boomer',   label: 'Angry Boomer (Earl)' },
-        { value: 'butler',   label: 'Butler (Jeeves)' },
-        { value: 'coach',    label: 'Hype Coach' },
-      ];
-    }
-  },
+  { id: 'va-personality', label: 'VA Personality', type: 'personality-list', default: 'default', group: 'personality' },
 
   // ── Voice ──
   { id: 'elevenlabs-enabled', label: 'ElevenLabs TTS', type: 'toggle', default: true, group: 'voice' },
@@ -247,6 +242,9 @@ export function initSettings() {
       } else if (s.type === 'voice-list') {
         row.appendChild(rowHeader);
         row.appendChild(buildVoiceList(s, val));
+      } else if (s.type === 'personality-list') {
+        row.appendChild(rowHeader);
+        row.appendChild(buildPersonalityList(s, val));
       } else {
         // Slider
         const value = document.createElement('span');
@@ -289,6 +287,9 @@ export function initSettings() {
   cachedTexts = container.querySelectorAll('.setting-text');
   cachedToggles = container.querySelectorAll('.setting-checkbox');
   cachedSelects = container.querySelectorAll('.setting-select');
+
+  // Add any personalities from the private personalities.local.json, if present
+  importLocalPersonalities();
 }
 
 // ─── Saved ElevenLabs voices ─────────────────────────────────────────────────
@@ -404,6 +405,183 @@ function buildVoiceList(s, currentId) {
 
   render(currentId);
   wrap.append(pickRow, addRow);
+  return wrap;
+}
+
+// ─── VA personalities ────────────────────────────────────────────────────────
+// Built-ins come with the extension; custom ones are created here and stored
+// only in this browser (see personalities.js). The selected id is saved as the
+// normal 'va-personality' setting, which ai-voice.js reads.
+
+function makeButton(text, title, className = 'voice-btn') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = className;
+  b.textContent = text;
+  b.title = title;
+  return b;
+}
+
+function buildPersonalityList(s, currentId) {
+  let customs = loadCustomPersonalities();
+  let editingId = null; // null = creating a new one
+
+  const wrap = document.createElement('div');
+  wrap.className = 'voice-list personality-list';
+
+  // Picker row: dropdown + new / edit / delete
+  const pickRow = document.createElement('div');
+  pickRow.className = 'voice-row';
+
+  const select = document.createElement('select');
+  select.className = 'setting-select'; // picked up by saveAll like any select
+  select.dataset.settingId = s.id;
+
+  const newBtn = makeButton('+', 'New personality');
+  const editBtn = makeButton('✎', 'Edit selected personality');
+  const delBtn = makeButton('✕', 'Delete selected personality');
+  pickRow.append(select, newBtn, editBtn, delBtn);
+
+  // Editor (hidden until New / Edit)
+  const editor = document.createElement('div');
+  editor.className = 'personality-editor';
+  editor.hidden = true;
+
+  const nameInput = document.createElement('input');
+  nameInput.className = 'setting-text'; // no settingId, so saveAll skips it
+  nameInput.placeholder = 'Name (what it calls itself)';
+  nameInput.maxLength = 40;
+
+  const descInput = document.createElement('textarea');
+  descInput.className = 'setting-text personality-desc';
+  descInput.placeholder = 'Describe the personality: attitude, how it talks, catchphrases, what it loves or hates…';
+  descInput.maxLength = MAX_DESCRIPTION_LENGTH;
+  descInput.rows = 6;
+
+  const counter = document.createElement('span');
+  counter.className = 'personality-count';
+
+  const actions = document.createElement('div');
+  actions.className = 'voice-row personality-actions';
+  const saveBtn = makeButton('SAVE', 'Save personality', 'voice-btn personality-text-btn');
+  const cancelBtn = makeButton('CANCEL', 'Discard changes', 'voice-btn personality-text-btn');
+  actions.append(counter, cancelBtn, saveBtn);
+
+  editor.append(nameInput, descInput, actions);
+  wrap.append(pickRow, editor);
+
+  const render = (selectedId) => {
+    select.innerHTML = '';
+    const builtGroup = document.createElement('optgroup');
+    builtGroup.label = 'Built-in';
+    for (const p of BUILTIN_PERSONALITIES) builtGroup.appendChild(new Option(p.name, p.id));
+    select.appendChild(builtGroup);
+
+    if (customs.length) {
+      const customGroup = document.createElement('optgroup');
+      customGroup.label = 'Yours';
+      for (const p of customs) customGroup.appendChild(new Option(p.name, p.id));
+      select.appendChild(customGroup);
+    }
+
+    const exists = [...select.options].some(o => o.value === selectedId);
+    select.value = exists ? selectedId : 'default';
+    updateButtons();
+  };
+
+  const updateButtons = () => {
+    const builtin = isBuiltinPersonality(select.value);
+    editBtn.disabled = builtin;
+    delBtn.disabled = builtin;
+  };
+
+  const updateCounter = () => {
+    counter.textContent = `${descInput.value.length}/${MAX_DESCRIPTION_LENGTH}`;
+  };
+
+  const commit = () => {
+    clearTimeout(saveDebounceTimer);
+    saveAll();
+  };
+
+  const openEditor = (p) => {
+    editingId = p ? p.id : null;
+    nameInput.value = p ? p.name : '';
+    descInput.value = p ? p.description : '';
+    updateCounter();
+    editor.hidden = false;
+    nameInput.focus();
+  };
+
+  const closeEditor = () => {
+    editor.hidden = true;
+    editingId = null;
+    nameInput.classList.remove('invalid');
+    descInput.classList.remove('invalid');
+  };
+
+  select.addEventListener('change', () => { updateButtons(); closeEditor(); commit(); });
+  descInput.addEventListener('input', updateCounter);
+  // Clear the red "required" outline as soon as the user types
+  for (const input of [nameInput, descInput]) {
+    input.addEventListener('input', () => { if (input.value.trim()) input.classList.remove('invalid'); });
+  }
+
+  newBtn.addEventListener('click', () => openEditor(null));
+
+  editBtn.addEventListener('click', () => {
+    const p = customs.find(c => c.id === select.value);
+    if (p) openEditor(p);
+  });
+
+  delBtn.addEventListener('click', () => {
+    const p = customs.find(c => c.id === select.value);
+    if (!p) return;
+    if (!window.confirm(`Delete the "${p.name}" personality?`)) return;
+    customs = customs.filter(c => c.id !== p.id);
+    saveCustomPersonalities(customs);
+    closeEditor();
+    render('default');
+    commit();
+  });
+
+  cancelBtn.addEventListener('click', closeEditor);
+
+  saveBtn.addEventListener('click', () => {
+    const name = nameInput.value.trim();
+    const description = descInput.value.trim();
+    nameInput.classList.toggle('invalid', !name);
+    descInput.classList.toggle('invalid', !description);
+    if (!name) { nameInput.focus(); return; }
+    if (!description) { descInput.focus(); return; }
+
+    let id = editingId;
+    const existing = id && customs.find(c => c.id === id);
+    if (existing) {
+      existing.name = name;
+      existing.description = description;
+    } else {
+      id = `custom-${Date.now()}`;
+      customs.push({ id, name, description });
+    }
+    saveCustomPersonalities(customs);
+    closeEditor();
+    render(id); // select it straight away
+    commit();
+  });
+
+  // Enter in the name box jumps to the description
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); descInput.focus(); }
+  });
+
+  // Personalities added from personalities.local.json after the panel was built
+  window.addEventListener('personalities-changed', () => {
+    customs = loadCustomPersonalities();
+    render(select.value);
+  });
+
+  render(currentId);
   return wrap;
 }
 

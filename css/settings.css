@@ -49,15 +49,20 @@
   transform: rotate(90deg);
 }
 
-/* Expandable panel */
+/* Expandable panel
+   --settings-scale enlarges everything inside (text, sliders, inputs, spacing).
+   `zoom` also scales this element's own offsets and vh values, so the position
+   and height cap are divided by the scale to stay where they were on screen. */
 #settings-panel {
+  --settings-scale: 1.4;
+  zoom: var(--settings-scale);
   position: absolute;
-  top: 42px;
+  top: calc(42px / var(--settings-scale));
   right: 0;
   width: 220px;
   max-height: 0;
   overflow: hidden;
-  margin-top: 6px;
+  margin-top: calc(6px / var(--settings-scale));
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   backdrop-filter: blur(8px);
@@ -68,7 +73,7 @@
 }
 
 #settings-wrapper.open #settings-panel {
-  max-height: 80vh;
+  max-height: calc(80vh / var(--settings-scale));
   opacity: 1;
   padding: 12px;
   overflow-y: auto;
@@ -342,6 +347,53 @@
 
 .voice-btn:disabled {
   opacity: 0.3;
+}
+
+/* VA personality editor */
+.personality-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.personality-editor[hidden] {
+  display: none;
+}
+
+.personality-desc {
+  min-height: 90px;
+  resize: vertical;
+  line-height: 1.4;
+}
+
+.personality-actions {
+  align-items: center;
+}
+
+.personality-count {
+  flex: 1;
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+}
+
+.voice-btn.personality-text-btn {
+  width: auto;
+  padding: 3px 8px;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+}
+
+.setting-text.invalid {
+  border-color: rgba(255, 0, 80, 0.7);
+  box-shadow: 0 0 8px rgba(255, 0, 80, 0.2);
+}
+
+.setting-select optgroup {
+  background: #0a0e1a;
+  color: var(--text-dim);
+  font-style: normal;
 }
 
 .setting-select:focus {

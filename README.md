@@ -1,272 +1,331 @@
 # NeoTab — Cyberpunk New Tab
 
-An immersive cyberpunk-themed Chrome new tab page featuring a 3D procedurally-generated synthcity skyline, a real-time command center HUD, dynamic weather systems, and extensive interactive features.
+A Chrome new tab page that drops you into a living 3D cyberpunk city. It also works as a command center, with a clock, search, live weather and markets, a to-do list, Spotify controls, a notes scratchpad, an audio visualizer and a voice assistant you can talk to.
 
 ![Chrome Extension](https://img.shields.io/badge/Chrome-Extension-blue?logo=googlechrome&logoColor=white)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-green)
 ![Three.js](https://img.shields.io/badge/Three.js-r170-black?logo=three.js)
 
+![NeoTab dashboard](docs/screenshots/hero.jpg)
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/weather-snow.jpg" alt="Snow"></td>
+    <td><img src="docs/screenshots/weather-day.jpg" alt="Day mode"></td>
+    <td><img src="docs/screenshots/weather-apocalypse.jpg" alt="Apocalypse mode"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>/weather snow</code></td>
+    <td align="center"><code>/weather day</code></td>
+    <td align="center"><code>/weather apocalypse</code></td>
+  </tr>
+</table>
+
+---
+
+## Contents
+
+- [Quick start (2 minutes)](#quick-start-2-minutes)
+- [Optional setup](#optional-setup): [voice assistant AI](#1-voice-assistant-brain-groq-free) · [ElevenLabs voices](#2-realistic-voices-elevenlabs-optional) · [Spotify](#3-spotify-now-playing) · [system audio visualizer](#4-system-audio-visualizer-windows) · [Google sign-in](#5-google-profile-sign-in)
+- [Features](#features)
+- [Troubleshooting](#troubleshooting)
+- [Privacy and data](#privacy-and-data)
+- [Project structure](#project-structure)
+
+---
+
+## Quick start (2 minutes)
+
+You need **Google Chrome** (or another Chromium browser such as Edge or Brave). You don't need a build step, Node or any API keys to get started.
+
+1. **Download the code.** Either run
+   ```bash
+   git clone https://github.com/Jxxx-Vx/CyberCity.git
+   ```
+   or click **Code → Download ZIP** on GitHub and unzip it somewhere permanent. Chrome loads the extension straight from this folder, so don't delete or move it afterwards.
+2. Open **`chrome://extensions`** in Chrome.
+3. Turn on **Developer mode** (the toggle in the top-right corner).
+4. Click **Load unpacked** and select the project folder (the one that contains `manifest.json`).
+5. Open a new tab. After a short boot sequence the city loads.
+
+> When Chrome asks *"Change back to Google?"* about the new tab page, choose **Keep it**.
+
+These all work straight away with no setup: the city, weather modes, clock, search, top sites, weather and market panels, mission log, notes, slash commands, and the voice assistant's built-in commands.
+
+To get updates later, run `git pull` (or download the ZIP again), then click the **↻ reload** icon on the NeoTab card in `chrome://extensions`.
+
+---
+
+## Optional setup
+
+Everything below is optional. Most of it is configured in **Settings**, which opens from the ⚙ gear icon in the top right. Settings save automatically and stay on your computer.
+
+### 1. Voice assistant brain: Groq (free)
+
+Without an AI key, the voice assistant only understands its built-in commands ("make it snow", "set a timer for 10 minutes"). Add a free Groq key and it can also hold conversations, answer questions and search the web.
+
+1. Create a free account at **[console.groq.com](https://console.groq.com)** and go to **API Keys → Create API Key**.
+2. In NeoTab, open **Settings → AI / Chat**:
+   - turn on **Groq Chat**
+   - paste the key into **Groq Key**
+   - leave **VA Web Search** on if you want answers about live topics (sports scores, news, prices).
+
+The free tier is generous for personal use. NeoTab uses the `openai/gpt-oss-20b` model.
+
+### 2. Realistic voices: ElevenLabs (optional)
+
+By default the assistant speaks with your browser's built-in voice. For natural-sounding speech:
+
+1. Sign up at **[elevenlabs.io](https://elevenlabs.io)** (there's a free tier) and copy your API key from your profile settings.
+2. Open **Settings → Voice**:
+   - paste the key into **ElevenLabs Key** and keep **ElevenLabs TTS** on
+   - under **EL Voice**, save as many voices as you like (a name plus an ElevenLabs voice ID) and switch between them from the dropdown
+   - pick a model (**Eleven v4**, **Eleven v4 Turbo**, **Turbo v2**, …) and tune stability, similarity, style and speed.
+
+If ElevenLabs fails or runs out of credits, NeoTab falls back to the browser voice. You can set that voice under **Fallback Voice**.
+
+### 3. Spotify now playing
+
+The Spotify panel shows the current track and lets you play, pause and skip. Playback control normally needs **Spotify Premium**.
+
+1. Find your extension ID: on `chrome://extensions`, it's the long ID shown on the NeoTab card.
+2. Go to the **[Spotify Developer Dashboard](https://developer.spotify.com/dashboard)** → **Create app**:
+   - **Redirect URI:** `https://<your-extension-id>.chromiumapp.org/` (with the trailing slash)
+   - **APIs used:** Web API
+3. Copy the app's **Client ID** into **Settings → Spotify → Client ID**.
+4. Click **CONNECT** on the Spotify panel and approve access.
+
+No client secret or backend is needed, because NeoTab uses Spotify's PKCE sign-in flow.
+
+### 4. System audio visualizer (Windows)
+
+`/visualizer` draws a live spectrum of whatever your computer is playing, and the city pulses to the beat.
+
+- **Zero-setup mode:** in **Settings → Visualizer**, set **Audio Source** to **Screen Share (Fallback)**. Chrome will ask which tab or screen to capture. Tick **"Share audio"**.
+- **Native mode (Windows only, no prompts):** this uses a small Python helper that captures system audio directly.
+  1. Install **[Python 3](https://www.python.org/downloads/)** and tick "Add Python to PATH" during setup.
+  2. Double-click **`native-host/install.bat`**. It installs the Python packages (`PyAudioWPatch`, `numpy`) and registers the helper with Chrome.
+  3. Open **`native-host/com.neotab.audio.json`** and replace the extension ID in `allowed_origins` with **your** ID:
+     ```json
+     "allowed_origins": ["chrome-extension://YOUR_EXTENSION_ID/"]
+     ```
+  4. Reload NeoTab in `chrome://extensions`, then fully restart Chrome.
+
+Choose the visualizer style, color scheme and optional **3D Beams** (neon pillars in the city) under **Settings → Visualizer**.
+
+### 5. Google profile sign-in
+
+The avatar button in the top-left shows your Google profile. Its OAuth client is tied to the original extension ID, so **on your own install, sign-in won't work out of the box**. Everything else works without it. To enable it, create an OAuth client of type *Chrome Extension* in the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) using your extension ID, and put its client ID in `manifest.json` under `oauth2.client_id`.
+
 ---
 
 ## Features
 
-### 3D City Scene
-- **Procedurally generated cityscape** — 400+ buildings arranged on a 13x11 block grid with random textures, rotation, and scaling
-- **Neon bloom post-processing** — UnrealBloomPass with configurable strength, radius, and threshold
-- **Ambient life** — Rotating spotlight beams, 14 flying drones with patrol paths, and pulsing city lights
-- **Day/night cycle** — Smooth 3-second transitions between golden-hour daylight and neon-lit night
-- **PBR materials** — 10 unique building textures with diffuse, emissive, roughness, and environment maps
+### The city
 
-### Weather System
-| Mode | Description |
-|------|-------------|
-| `heavy rain` | 8000 rain particles, procedural 3D lightning bolts, storm fog, screen shake |
-| `rain` / `light rain` | 2500 particles, light drizzle mist |
-| `snow` | 3-layer snowflake system with sine-wave drift and ground fog |
-| `day` | Golden-hour sunlight, dimmed neon, reduced bloom |
-| `night` | Default cyberpunk night with full neon and bloom |
-| `apocalypse` | Auto-spawning meteor strikes with building destruction and debris physics |
-| `apocalypse anarchy` | Click-to-spawn meteors for manual destruction |
+- A procedurally generated city of 400+ buildings with neon bloom, PBR textures, sweeping spotlights and patrolling drones.
+- **Weather modes** are switched with `/weather <mode>` or by voice:
+
+| Mode | What happens |
+|------|--------------|
+| `night` | The default neon night |
+| `day` | Golden-hour sunlight with dimmed neon |
+| `rain` | Light drizzle and mist |
+| `heavy rain` | A storm with 3D lightning, fog and screen shake. Click anywhere to strike lightning there |
+| `snow` | Layered drifting snow with ground fog |
+| `apocalypse` | Meteors rain down and destroy buildings |
+| `apocalypse anarchy` | Click to drop meteors yourself |
 | `clear` | Remove all weather effects |
 
-**Lightning details:**
-- Procedural bolt geometry using `TubeGeometry` along `CatmullRomCurve3` paths with random branching
-- Afterimage effect — bolts hold at full brightness then slowly fade
-- Localized point lights illuminate nearby buildings on each strike
-- Click anywhere during heavy rain to trigger a lightning strike at that position
+- `/hover` makes buildings glow under your cursor. `/pan` frees the camera so you can orbit and zoom. `/pause` and `/resume` freeze and restart rendering.
 
-### HUD Elements
-- **Clock** — Large HH:MM:SS display with cyan glow
-- **Date & Greeting** — "GOOD [TIME], OPERATOR" with date display
-- **Search Console** — Omnibox-style input with autocomplete from history, bookmarks, and Google Suggest
-- **Bookmarks** — Top 8 Chrome bookmarks displayed as a row
-- **Status Panel** — Weather (wttr.in), battery level, network status, FPS counter, animated CPU/MEM/NET bars
-- **Stock Tickers** — SPY, Gold, and BTC with live prices, percentage change, and 1-month sparkline charts (Yahoo Finance)
-- **Mission Log** — Persistent todo list with drag-to-reorder, check-off, and tooltips
-- **Spotify Now Playing** — Live album art, track/artist info, progress bar, and playback controls (play/pause/skip) that control your desktop Spotify app via the Web API. PKCE OAuth — no backend needed
-- **Right-column collapse** — One-click toggle button to collapse/expand all right-side panels for an unobstructed city view
-- **Settings Gear** — Organized into collapsible sections (Visual, AI/Chat, Voice, Spotify) with adjustable sliders for bloom, grain, exposure, fog distance, emissive intensity, FPS cap, ElevenLabs voice tuning (stability, similarity, style, speed, model), plus API keys
+### Command center HUD
 
-### Interactive Commands
-Type `/` in the search bar to access commands:
+- **Clock and greeting** that change with the time of day.
+- **Search console:** type anything and press Enter to search Google. Suggestions come from your history, bookmarks and Google Suggest. Your most visited sites appear underneath.
+- **Status panel:** local weather, battery, network and FPS.
+- **Market tickers:** live SPY, gold and BTC prices with sparklines.
+- **Mission log:** a to-do list. Drag items to reorder them and click to check them off. Add tasks with `/todo <text>`.
+- **Spotify panel:** see [setup](#3-spotify-now-playing).
+- The **‹** button collapses the right-hand column when you just want to look at the city.
 
-| Command | Args | Description |
-|---------|------|-------------|
-| `/coinflip` | — | Flip a cyber-coin |
-| `/color` | `<hex>` | Preview a color with RGB breakdown |
-| `/hover` | — | Toggle building glow on mouse hover (dims city bloom, highlights hovered building at 6x emissive) |
-| `/notes` | — | Open/close the tabbed scratchpad |
-| `/pan` | — | Toggle free camera controls (orbit/zoom/pan) |
-| `/pause` | — | Freeze all animations and rendering |
-| `/pomodoro` | `[min]` | Start a focus session (default 25m) |
-| `/qr` | `<text>` | Generate a QR code |
-| `/random` | `[max]` | Random number 1–max (default 100) |
-| `/resume` | — | Resume all animations |
-| `/shorten` | `<url>` | Shorten a URL via is.gd |
-| `/timer` | `<min>` | Start a countdown timer |
-| `/todo` | `<text>` | Add a task to your mission log |
-| `/visualizer` | — | Toggle audio visualizer |
-| `/weather` | `<mode>` | Set weather mode |
+### Slash commands
 
-### Voice Assistant
-- **Activation** — Click the mic indicator or use a keyboard shortcut to start a conversation
-- **Voice commands** — Weather, timer, pomodoro, todo, notes, coinflip, visualizer, pause/resume
-- **LLM conversational fallback** — Unrecognized speech is routed to Groq (Llama 3.1) for natural responses
-- **Dashboard state awareness** — The LLM knows the current weather, active timers, todo list, and more
-- **Narrate mode** — Say "narrate" to enter dictation mode:
-  - "search for [query]" — types and submits in the search bar
-  - Speak freely — text is written to the active notes tab
-  - "new tab" / "switch to tab [name/number]" — manage notes tabs by voice
-  - "new line" / "clear note" — formatting controls
-  - "delete that" / "undo" — remove the last dictated text
-  - "stop narrating" — return to normal VA mode
-- **TTS** — ElevenLabs (primary, if configured) with browser speechSynthesis fallback
-- **Configurable voice** — ElevenLabs model, stability, similarity boost, style, and speed sliders in settings. Fallback voice selection, speed, pitch, and volume via settings
-- **Randomized greetings & farewells** — 15+ variations each for personality
+![Slash command menu](docs/screenshots/commands.jpg)
 
-### Audio Visualizer
-Two capture modes — automatically selects the best available:
+Type `/` in the search bar to see every command:
 
-| Mode | Source | Renderer |
-|------|--------|----------|
-| **Native** | WASAPI loopback via Chrome native messaging (zero UI prompt) | Custom canvas — 256 mirrored bars with audioMotion-compatible peak gravity/hold model |
-| **Display media** | `getDisplayMedia` tab picker (fallback) | [audioMotion-analyzer](https://audiomotion.dev/) — hardware-accelerated WebGL bars |
+| Command | What it does |
+|---------|--------------|
+| `/weather <mode>` | Change the weather ([modes above](#the-city)) |
+| `/todo <text>` | Add a task to the mission log |
+| `/timer <min>` | Start a countdown |
+| `/pomodoro [min]` | Start a focus session (25 minutes by default) |
+| `/notes` | Open or close the notes scratchpad |
+| `/visualizer` | Toggle the audio visualizer |
+| `/qr <text>` | Generate a QR code |
+| `/shorten <url>` | Shorten a link (via is.gd) |
+| `/color <hex>` | Preview a color |
+| `/random [max]` | Random number (1–100 by default) |
+| `/coinflip` | Flip a coin |
+| `/hover` · `/pan` · `/pause` · `/resume` | City and camera controls |
 
-**Visualizer styles** (switchable live in settings):
+### Voice assistant
 
-| Style | Description |
-|-------|-------------|
-| `line` | Waveform with fill |
-| `bars-dense` | 256 dense round bars |
-| `bars-medium` | Medium-width round bars |
-| `bars-wide` | Wide spaced round bars |
-| `led` | LED segmented bars |
-| `radial` | Spinning radial display |
-| `fft` | Raw FFT spectrum |
-| `outline` | Outlined hollow bars |
-| `lumi` | Luminance bars with background fill |
+![Voice assistant orb](docs/screenshots/voice-assistant.jpg)
 
-**Gradient color schemes** (10 presets): `neon-city`, `synthwave`, `vaporwave`, `inferno`, `matrix`, `sunset`, `aurora`, `ice`, `rainbow`, `classic`
+Click the **🎤 mic** in the bottom-left corner to start talking. Chrome will ask for microphone permission the first time. Say "bye", "that's all" or "thanks" (or click the mic again) to end the conversation.
 
-**Scene reactivity:**
-- Beat detection drives bloom pulses and fog breathing
-- Bass → magenta building glow, mids → cyan, highs → purple
-- Point lights shift to neon colors during playback
-- Optional **3D beam columns** — 40 neon pillars that rise and pulse with the music (toggle in settings)
+- **Built-in commands work without any setup.** For example: "make it rain", "set a timer for 5 minutes", "add buy milk to my list", "start a pomodoro", "open my notes", "flip a coin".
+- **With Groq turned on,** you can have a real conversation:
+  - It remembers the last 30 messages of the current conversation, so follow-up questions work.
+  - It searches the web for live questions, such as *"Did the Warriors win last night?"*.
+  - It can tell questions apart from commands. Asking about "last night" answers the question; it doesn't switch the city to night.
+  - It can run dashboard actions for you mid-conversation (weather, timers, todos, notes, visualizer).
+  - It knows the current dashboard state: weather, timers and your to-do list.
+- **Narrate mode:** say "narrate" to dictate into the active notes tab. While narrating you can say:
+  - "search for …"
+  - "new tab" / "switch to tab …"
+  - "new line"
+  - "delete that"
+  - "stop narrating"
 
-### Spotify Integration
-- **OAuth PKCE flow** — Authenticates with Spotify via `chrome.identity.launchWebAuthFlow`, no backend server required
-- **Now Playing widget** — Album art, track name, artist, animated progress bar with time display
-- **Playback controls** — Play/pause, next track, previous track — controls your desktop Spotify app remotely
-- **Auto-polling** — Updates every 5 seconds with smooth progress interpolation between polls
-- **Token management** — Auto-refreshes expired tokens, pause/resume polling on tab visibility
-- **Status indicators** — PLAYING (green), PAUSED (yellow), OFFLINE (dim)
-- **Offline art** — Custom artwork displayed as the album thumbnail when nothing is playing
+### Personalities
 
-### Notes Scratchpad
-- Tabbed interface — create, rename (double-click), and close tabs
-- Rich text formatting toolbar — font family, font size, bold, italic, underline, headings (H1/H2/H3), bullet/numbered lists, checkboxes
-- Keyboard shortcuts — Ctrl+B, Ctrl+I, Ctrl+U
-- Auto-saves to localStorage with 400ms debounce
-- Automatically migrates from single-note format to tabs
+![Personality editor in settings](docs/screenshots/settings.jpg)
 
-### Boot Sequence
-- Cinematic terminal-style boot with staggered text lines
-- Shader pre-compilation happens behind the boot screen for seamless transition
-- Fades into the city scene after "WELCOME, OPERATOR_"
+Under **Settings → Personality** you can choose who you're talking to:
 
-### Additional Features
-- **Idle mode** — UI dims after 60s of inactivity, rain and data streams intensify
-- **Custom cursor** — Rotating cyan crosshair with click ripples and smooth follow
-- **Time-of-day color shifts** — HUD accent colors shift between cyan, magenta, and gold based on real time
-- **Google OAuth** — Sign in to display your profile picture, name, and email in the Chrome bar
-- **Chrome bar** — Quick access to Google services (Gmail, Maps, YouTube, Drive, etc.)
+| Personality | Vibe |
+|-------------|------|
+| **Default (Neo)** | Jarvis-style: quick, witty, teases you playfully |
+| **Angry Boomer (Earl)** | Grumpy and mad at everything, especially your tech |
+| **Butler (Jeeves)** | Impeccably polite, dry British wit |
+| **Hype Coach** | Treats every request like a championship moment |
+
+**Make your own:** click **+**, give it a name and describe its personality in plain words (up to 3000 characters), then click **SAVE**. You can edit (✎) or delete (✕) your personalities at any time. When Groq is on, greetings and goodbyes are written in character too.
+
+<details>
+<summary><b>Advanced: keep personal personalities in a file</b></summary>
+
+Create `personalities.local.json` in the project folder:
+
+```json
+[
+  { "name": "Captain Byte", "description": "A swaggering space pirate who calls the user 'matey'..." }
+]
+```
+
+NeoTab imports each entry once into **Settings → Personality** (under "Yours"). The file is listed in `.gitignore`, so your personal characters never end up in the repo.
+</details>
+
+### Notes scratchpad
+
+![Notes scratchpad](docs/screenshots/notes.jpg)
+
+Open it with `/notes`. Features:
+
+- **Tabs:** add one with **+**, double-click to rename, and **drag to reorder**.
+- **Rich text:** fonts, sizes, **bold** / *italic* / underline, H1–H3, bullet and numbered lists, and checkboxes. Ctrl+B, Ctrl+I and Ctrl+U work too.
+- **Autosave:** everything saves as you type.
+
+### Audio visualizer
+
+Shows nine styles (line, dense/medium/wide bars, LED, radial, FFT, outline, lumi) in ten color schemes (Neon City, Synthwave, Vaporwave, Matrix, …). While music plays, the city reacts: bass, mids and highs tint the buildings, beats pulse the bloom, and optional 3D beams rise from the streets. See [setup](#4-system-audio-visualizer-windows) for audio sources.
+
+### Settings
+
+The ⚙ gear opens these sections:
+
+| Section | What you can change |
+|---------|---------------------|
+| **Visual** | Bloom, grain, exposure, fog distance, building glow, FPS cap (lower it to save battery) |
+| **AI / Chat** | Groq on/off, API key, web search |
+| **Personality** | Pick, create, edit and delete assistant personalities |
+| **Voice** | ElevenLabs key, saved voices, model and tuning; fallback browser voice, speed, pitch and volume |
+| **Spotify** | Your Spotify app Client ID |
+| **Visualizer** | Audio source, style, color, 3D beams |
 
 ---
 
-## Tech Stack
+## Troubleshooting
 
-- **[Three.js](https://threejs.org/)** — 3D rendering, post-processing (UnrealBloomPass), OrbitControls, OBJ model loading
-- **[audioMotion-analyzer](https://audiomotion.dev/)** — WebGL-accelerated audio visualizer (display media mode)
-- **[GSAP 3](https://greensock.com/gsap/)** — Animations, transitions, and tweens
-- **Chrome Extensions API** — topSites, history, bookmarks, identity (OAuth2), storage
-- **Web Audio API** — Frequency analysis for the audio visualizer
-- **Web Speech API** — `webkitSpeechRecognition` for voice input, `SpeechSynthesis` for TTS fallback
-- **[Groq API](https://groq.com/)** — LLM conversational fallback (Llama 3.1, free tier)
-- **[ElevenLabs API](https://elevenlabs.io/)** — High-quality text-to-speech with configurable voice settings (optional)
-- **[Spotify Web API](https://developer.spotify.com/)** — Now playing, playback controls via OAuth PKCE (optional)
-- **Custom SDF Shaders** — Signed distance field rain droplet rendering
-
-All libraries are bundled locally — no external CDN dependencies at runtime.
+| Problem | Fix |
+|---------|-----|
+| Normal Chrome new tab still shows | Make sure NeoTab is enabled in `chrome://extensions`, and choose **Keep it** if Chrome asks about the new tab page. Other new-tab extensions can override it, so disable them. |
+| Choppy or slow city | Lower **FPS Cap** and **Bloom** in **Settings → Visual**. Make sure hardware acceleration is on in `chrome://settings/system`. |
+| "Sorry, I couldn't get a response." | Check that your Groq key is correct and **Groq Chat** is on. Free-tier rate limits reset within a minute. |
+| Voice assistant doesn't hear you | Allow microphone access for the page (click the icon in the address bar). Speech recognition needs an internet connection. |
+| Robotic voice | Your ElevenLabs key is missing, wrong or out of credits, so NeoTab is using the browser voice. |
+| Spotify won't connect | The Redirect URI must exactly match `https://<your-extension-id>.chromiumapp.org/`, including the trailing slash. |
+| Native visualizer doesn't start | Re-check `allowed_origins` in `native-host/com.neotab.audio.json`, then restart Chrome. Use **Screen Share (Fallback)** in the meantime. |
+| Changes to the code don't show up | Click **↻ reload** on the NeoTab card in `chrome://extensions`, then open a new tab. |
 
 ---
 
-## Project Structure
+## Privacy and data
+
+NeoTab has no server and no analytics. Everything is stored in your browser on your own computer:
+
+| Key | Where | Contents |
+|-----|-------|----------|
+| `neotab-settings` | localStorage | All settings, including your API keys |
+| `neotab-todos` | localStorage | Mission log |
+| `neotab-notes` | localStorage | Notes tabs |
+| `neotab-personalities` | localStorage | Your custom personalities |
+| `neotab-el-voices` | localStorage | Your saved ElevenLabs voices |
+| `spotify_*` | chrome.storage.local | Spotify sign-in tokens |
+
+Network calls only go to the services each feature needs: Google Suggest (search suggestions), wttr.in (weather), Yahoo Finance (tickers), QR Server and is.gd (commands), Groq and ElevenLabs (only when you add keys), and Spotify (only when you connect). Your API keys are sent only to their own service.
+
+**Permissions requested:**
+
+| Permission | Why |
+|------------|-----|
+| `topSites` | Most-visited sites under the search bar |
+| `history`, `bookmarks` | Search suggestions |
+| `identity` | Spotify and Google sign-in |
+| `storage` | Spotify and profile data |
+| `nativeMessaging` | The optional Windows audio helper |
+
+---
+
+## Project structure
 
 ```
-neotab/
-├── newtab.html              # Main entry point
-├── manifest.json            # Chrome extension manifest v3
+├── manifest.json            # Chrome extension manifest (MV3)
+├── newtab.html              # The new tab page
 ├── js/
-│   ├── main.js              # Orchestrator: boot → city init → UI
-│   ├── city.js              # 3D scene, buildings, drones, spotlights, hover mode
-│   ├── boot.js              # Cinematic boot sequence
+│   ├── main.js              # Startup: boot → city → UI
+│   ├── boot.js              # Boot sequence
+│   ├── city.js              # 3D city, drones, spotlights, hover mode
 │   ├── weather.js           # Rain, snow, lightning, day/night, fog
-│   ├── apocalypse.js        # Meteor strikes and building destruction
-│   ├── commands.js          # Slash command router and handlers
-│   ├── search.js            # Search console with autocomplete
-│   ├── hud.js               # Clock, date, greeting, weather, metrics
-│   ├── audio.js             # Audio visualizer with scene reactivity
-│   ├── stocks.js            # Real-time stock tickers
-│   ├── todos.js             # Mission log with drag-reorder
-│   ├── notes.js             # Tabbed scratchpad overlay
-│   ├── cursor.js            # Custom crosshair cursor
-│   ├── effects.js           # Grain, time-of-day color shifts
-│   ├── settings.js          # Settings panel (grouped sections: Visual, AI, Voice, Spotify)
-│   ├── spotify.js           # Spotify OAuth PKCE, now-playing polling, playback controls
-│   ├── ai-voice.js          # Voice assistant: speech recognition, LLM, narrate mode
-│   ├── ai-visual.js         # VA orb visual states (spawn, listen, respond, despawn)
-│   └── utils.js             # Shared helpers
-├── css/
-│   ├── styles.css           # Root variables, color palette, layers
-│   ├── boot.css             # Boot terminal styling
-│   ├── hud.css              # HUD panels, clock, greeting
-│   ├── search.css           # Search console, autocomplete
-│   ├── chrome-bar.css       # Top-left Chrome shortcuts
-│   ├── cursor.css           # Custom cursor animations
-│   ├── effects.css          # Grain overlay, lightning flash
-│   ├── stocks.css           # Stock tickers, sparklines
-│   ├── todos.css            # Mission log, drag-drop
-│   ├── notes.css            # Notes overlay, tabs
-│   ├── settings.css         # Settings panel (collapsible sections)
-│   ├── spotify.css          # Spotify now-playing widget
-│   ├── ai-visual.css        # Voice assistant orb overlay
-│   └── audio.css            # Audio visualizer
-├── lib/
-│   ├── gsap.min.js              # GSAP 3 (bundled)
-│   ├── audioMotion-analyzer.js  # audioMotion-analyzer (bundled)
-│   └── three/                   # Three.js r170 + addons (bundled)
-└── assets/
-    ├── fonts/               # Share Tech Mono
-    ├── models/              # 20+ OBJ building models
-    └── textures/            # PBR textures, skyboxes, sprites
+│   ├── apocalypse.js        # Meteors and building destruction
+│   ├── hud.js               # Clock, greeting, status panel
+│   ├── search.js            # Search console and suggestions
+│   ├── commands.js          # Slash commands
+│   ├── stocks.js            # Market tickers
+│   ├── todos.js             # Mission log
+│   ├── notes.js             # Notes scratchpad
+│   ├── spotify.js           # Spotify sign-in and playback
+│   ├── audio.js             # Audio visualizer and scene reactivity
+│   ├── ai-voice.js          # Voice assistant: speech, Groq, commands, TTS
+│   ├── ai-visual.js         # Voice assistant orb
+│   ├── personalities.js     # Custom personality storage and import
+│   ├── settings.js          # Settings panel
+│   ├── cursor.js            # Custom cursor
+│   ├── effects.js           # Film grain and time-of-day colors
+│   └── utils.js
+├── css/                     # One stylesheet per feature
+├── lib/                     # Bundled Three.js r170, GSAP 3, audioMotion-analyzer
+├── assets/                  # Fonts, building models, textures
+├── native-host/             # Optional Windows system-audio helper (Python)
+└── docs/screenshots/        # Images used in this README
 ```
 
----
+**Built with:** [Three.js](https://threejs.org/), [GSAP](https://gsap.com/), [audioMotion-analyzer](https://audiomotion.dev/), the Web Speech and Web Audio APIs, [Groq](https://groq.com/), [ElevenLabs](https://elevenlabs.io/) and the [Spotify Web API](https://developer.spotify.com/). All libraries are bundled locally, so the page loads nothing from CDNs.
 
-## Installation
-
-1. Clone this repository
-2. Open Chrome and navigate to `chrome://extensions/`
-3. Enable **Developer mode** (top-right toggle)
-4. Click **Load unpacked** and select the project folder
-5. Open a new tab — NeoTab will load automatically
-
----
-
-## Permissions
-
-| Permission | Purpose |
-|------------|---------|
-| `topSites` | Display top bookmarks on the new tab page |
-| `history` | Search autocomplete suggestions |
-| `bookmarks` | Search autocomplete suggestions |
-| `identity` | Google OAuth sign-in for profile display |
-| `storage` | Persist account data via Chrome storage |
-
-**Host permissions** are scoped to specific APIs: Google Suggest, wttr.in (weather), Yahoo Finance (stocks), QR Server, is.gd (URL shortener), Google APIs (OAuth profile), Spotify API & Accounts (playback).
-
----
-
-## Data Storage
-
-All data is stored locally — nothing is sent to external servers beyond the listed API calls.
-
-| Key | Storage | Purpose |
-|-----|---------|---------|
-| `neotab-todos` | localStorage | Mission log tasks |
-| `neotab-notes` | localStorage | Scratchpad tabs and content |
-| `neotab-settings` | localStorage | Visual settings, API keys, voice preferences |
-| `searchHistory` | chrome.storage | Search history |
-| `spotify_*` | chrome.storage.local | Spotify OAuth tokens and expiry |
-| `avatarUrl/Name/Email` | chrome.storage.local | Google profile cache |
-
----
-
-## Color Palette
-
-```
-#0a0a1a  — Background (deep black-blue)
-#00f0ff  — Neon Cyan (primary accent)
-#ff00aa  — Neon Magenta
-#ff2d7b  — Neon Pink
-#0066ff  — Electric Blue
-#9b30ff  — Neon Purple
-#39ff14  — Neon Green
-#ffe600  — Neon Yellow
-#e0e0ff  — Text Primary (light lavender)
-#6a6a8a  — Text Dim (muted purple)
-```
+To work on the code, edit the files, reload the extension in `chrome://extensions` and open a new tab. There is no build step.
 
 ---
 
