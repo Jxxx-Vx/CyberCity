@@ -77,7 +77,7 @@ const SETTINGS = [
       ];
     }
   },
-  { id: 'viz-style', label: 'Style', type: 'select', default: 'line', group: 'visualizer',
+  { id: 'viz-style', label: 'Style', type: 'select', default: 'bars-dense', group: 'visualizer',
     getOptions() {
       return [
         { value: 'line', label: 'Line Graph' },
@@ -92,8 +92,14 @@ const SETTINGS = [
       ];
     }
   },
-  { id: 'viz-3d-beams', label: '3D Beams', type: 'toggle', default: false, group: 'visualizer' },
-  { id: 'viz-color', label: 'Color', type: 'select', default: 'neon-city', group: 'visualizer',
+  { id: 'viz-3d-beams', label: '3D Beams', type: 'toggle', default: true, group: 'visualizer' },
+  // Multiplies the automatic gain: raise it if bars stay low, lower it if they max out
+  { id: 'viz-sensitivity', label: 'Sensitivity', min: 0.2, max: 3, step: 0.1, default: 0.5, group: 'visualizer' },
+  // 0 = raw and twitchy, 1 = very smooth (across the spectrum and over time)
+  { id: 'viz-smoothing', label: 'Smoothing', min: 0, max: 1, step: 0.05, default: 0.05, group: 'visualizer' },
+  // Tallest bar, as a % of the screen height
+  { id: 'viz-height', label: 'Height', min: 10, max: 60, step: 2, default: 14, group: 'visualizer' },
+  { id: 'viz-color', label: 'Color', type: 'select', default: 'classic', group: 'visualizer',
     getOptions() {
       return [
         { value: 'neon-city', label: 'Neon City' },

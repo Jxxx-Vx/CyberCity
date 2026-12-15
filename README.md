@@ -100,7 +100,7 @@ No client secret or backend is needed, because NeoTab uses Spotify's PKCE sign-i
 
 ### 4. System audio visualizer (Windows)
 
-`/visualizer` draws a live spectrum of whatever your computer is playing, and the city pulses to the beat.
+The visualizer (the 🔊 button, or `/visualizer`) draws a live spectrum of whatever your computer is playing, and the city pulses to the beat. It needs one of two ways to hear your computer's audio:
 
 - **Zero-setup mode:** in **Settings → Visualizer**, set **Audio Source** to **Screen Share (Fallback)**. Chrome will ask which tab or screen to capture. Tick **"Share audio"**.
 - **Native mode (Windows only, no prompts):** this uses a small Python helper that captures system audio directly.
@@ -112,7 +112,7 @@ No client secret or backend is needed, because NeoTab uses Spotify's PKCE sign-i
      ```
   4. Reload NeoTab in `chrome://extensions`, then fully restart Chrome.
 
-Choose the visualizer style, color scheme and optional **3D Beams** (neon pillars in the city) under **Settings → Visualizer**.
+You can change the visualizer's style, colors, sensitivity, smoothing and height under **Settings → Visualizer** (see [Audio visualizer](#audio-visualizer)).
 
 ### 5. Google profile sign-in
 
@@ -232,7 +232,25 @@ Open it with `/notes`. Features:
 
 ### Audio visualizer
 
-Shows nine styles (line, dense/medium/wide bars, LED, radial, FFT, outline, lumi) in ten color schemes (Neon City, Synthwave, Vaporwave, Matrix, …). While music plays, the city reacts: bass, mids and highs tint the buildings, beats pulse the bloom, and optional 3D beams rise from the streets. See [setup](#4-system-audio-visualizer-windows) for audio sources.
+![Audio visualizer with 3D beams](docs/screenshots/visualizer.jpg)
+
+Turn it on with the 🔊 button in the top right, or type `/visualizer`. While music plays, a live spectrum runs along the bottom of the screen and the city reacts: bass, mids and highs tint the buildings, beats pulse the bloom, and neon **3D beams** rise from the rooftops.
+
+- **Works at any volume:** the visualizer adjusts to how loud your music is, so it looks lively whether Spotify is at 30% or 100%.
+- **Nine styles:** dense, medium and wide bars, line, LED, radial, FFT, outline and lumi.
+- **Ten color schemes:** Classic, Neon City, Synthwave, Vaporwave, Matrix and more.
+- **Tunable** under **Settings → Visualizer**:
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| Style | Bars (Dense) | How the spectrum is drawn |
+| 3D Beams | On | Neon pillars in the city that pulse with the music |
+| Sensitivity | 0.5 | Raise it if the bars stay low; lower it if they keep hitting the top |
+| Smoothing | 0.05 | 0 = sharp and punchy, 1 = slow, flowing waves |
+| Height | 14 | Height of the tallest bar, as a % of the screen |
+| Color | Classic | Color scheme |
+
+Every style works with either audio source. See [setup](#4-system-audio-visualizer-windows) for how to capture your computer's audio.
 
 ### Settings
 
@@ -245,7 +263,7 @@ The ⚙ gear opens these sections:
 | **Personality** | Pick, create, edit and delete assistant personalities |
 | **Voice** | ElevenLabs key, saved voices, model and tuning; fallback browser voice, speed, pitch and volume |
 | **Spotify** | Your Spotify app Client ID |
-| **Visualizer** | Audio source, style, color, 3D beams |
+| **Visualizer** | Audio source, style, color, 3D beams, sensitivity, smoothing, height |
 
 ---
 
@@ -259,6 +277,7 @@ The ⚙ gear opens these sections:
 | Voice assistant doesn't hear you | Allow microphone access for the page (click the icon in the address bar). Speech recognition needs an internet connection. |
 | Robotic voice | Your ElevenLabs key is missing, wrong or out of credits, so NeoTab is using the browser voice. |
 | Spotify won't connect | The Redirect URI must exactly match `https://<your-extension-id>.chromiumapp.org/`, including the trailing slash. |
+| Visualizer bars too low or always maxed out | The visualizer adjusts to your volume automatically. If it still looks off, change **Sensitivity** in **Settings → Visualizer**. |
 | Native visualizer doesn't start | Re-check `allowed_origins` in `native-host/com.neotab.audio.json`, then restart Chrome. Use **Screen Share (Fallback)** in the meantime. |
 | Changes to the code don't show up | Click **↻ reload** on the NeoTab card in `chrome://extensions`, then open a new tab. |
 
@@ -309,7 +328,8 @@ Network calls only go to the services each feature needs: Google Suggest (search
 │   ├── todos.js             # Mission log
 │   ├── notes.js             # Notes scratchpad
 │   ├── spotify.js           # Spotify sign-in and playback
-│   ├── audio.js             # Audio visualizer and scene reactivity
+│   ├── audio.js             # Audio visualizer: audio sources and scene reactivity
+│   ├── viz-renderer.js      # Draws the visualizer styles (canvas, no dependencies)
 │   ├── ai-voice.js          # Voice assistant: speech, Groq, commands, TTS
 │   ├── ai-visual.js         # Voice assistant orb
 │   ├── personalities.js     # Custom personality storage and import
@@ -318,13 +338,13 @@ Network calls only go to the services each feature needs: Google Suggest (search
 │   ├── effects.js           # Film grain and time-of-day colors
 │   └── utils.js
 ├── css/                     # One stylesheet per feature
-├── lib/                     # Bundled Three.js r170, GSAP 3, audioMotion-analyzer
+├── lib/                     # Bundled Three.js r170 and GSAP 3
 ├── assets/                  # Fonts, building models and textures (from SynthCity)
 ├── native-host/             # Optional Windows system-audio helper (Python)
 └── docs/screenshots/        # Images used in this README
 ```
 
-**Built with:** [Three.js](https://threejs.org/), [GSAP](https://gsap.com/), [audioMotion-analyzer](https://audiomotion.dev/), the Web Speech and Web Audio APIs, [Groq](https://groq.com/), [ElevenLabs](https://elevenlabs.io/) and the [Spotify Web API](https://developer.spotify.com/). All libraries are bundled locally, so the page loads nothing from CDNs.
+**Built with:** [Three.js](https://threejs.org/), [GSAP](https://gsap.com/), the Web Speech and Web Audio APIs, [Groq](https://groq.com/), [ElevenLabs](https://elevenlabs.io/) and the [Spotify Web API](https://developer.spotify.com/). All libraries are bundled locally, so the page loads nothing from CDNs.
 
 To work on the code, edit the files, reload the extension in `chrome://extensions` and open a new tab. There is no build step.
 
@@ -333,7 +353,9 @@ To work on the code, edit the files, reload the extension in `chrome://extension
 ## Credits
 
 - **[SynthCity](https://github.com/jeffbeene/synthcity)** by **Jeff Beene**: an infinite procedural cyberpunk city built with Three.js. NeoTab's city is built on its building models (`assets/models/`) and textures (`assets/textures/`), and on its approach to OBJ buildings with emissive textures and bloom. SynthCity is released under the MIT License, Copyright (c) 2024 Jeff Beene. See [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt).
-- **[Three.js](https://threejs.org/)**, **[GSAP](https://gsap.com/)** and **[audioMotion-analyzer](https://audiomotion.dev/)**, bundled in `lib/` under their own licenses.
+- **[Three.js](https://threejs.org/)** r170 (MIT License, Copyright © 2010-2024 three.js authors), bundled in `lib/three/`. See [lib/three/LICENSE](lib/three/LICENSE).
+- **[GSAP](https://gsap.com/)** by GreenSock, bundled in `lib/gsap.min.js` under GSAP's standard no-charge license.
+- **[Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono)** by Carrois Type Design (SIL Open Font License 1.1), in `assets/fonts/`. See [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
 
 ---
 
@@ -341,4 +363,11 @@ To work on the code, edit the files, reload the extension in `chrome://extension
 
 NeoTab's own code is all rights reserved.
 
-The SynthCity building models and textures in `assets/models/` and `assets/textures/` are not covered by that. They remain under the MIT License, Copyright (c) 2024 Jeff Beene. The full text is in [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt). The bundled libraries in `lib/` keep their own licenses.
+The third-party parts are not covered by that and keep their own licenses:
+
+| Part | License | Full text |
+|------|---------|-----------|
+| SynthCity building models and textures (`assets/models/`, `assets/textures/`) | MIT, Copyright (c) 2024 Jeff Beene | [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt) |
+| Three.js (`lib/three/`) | MIT, Copyright © 2010-2024 three.js authors | [lib/three/LICENSE](lib/three/LICENSE) |
+| GSAP (`lib/gsap.min.js`) | GSAP standard no-charge license | Header of the file, and [gsap.com/community/standard-license](https://gsap.com/community/standard-license/) |
+| Share Tech Mono font (`assets/fonts/`) | SIL Open Font License 1.1 | [assets/fonts/OFL.txt](assets/fonts/OFL.txt) |

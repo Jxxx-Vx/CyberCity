@@ -1,12 +1,11 @@
 // audio.js — System audio visualizer with bars + 3D city reactivity
 // Two modes: Native host (WASAPI loopback, zero UI) or getDisplayMedia (fallback)
-// audioMotion-analyzer for bar rendering (display media mode)
-// Custom canvas bars for native mode
+// Both modes draw with our own SpectrumRenderer (viz-renderer.js)
 
 import * as THREE from '../lib/three/three.module.min.js';
 import { getSceneRefs } from './city.js';
 import { getSetting } from './settings.js';
-import AudioMotionAnalyzer from '../lib/audioMotion-analyzer.js';
+import { SpectrumRenderer, MAX_BAR_HEIGHT } from './viz-renderer.js';
 
 // ─── State ──────────────────────────────────────────────────────────────────────
 
@@ -14,24 +13,28 @@ let active = false;
 let mode = null;            // 'native' or 'display'
 let animFrameId = null;
 let cachedRefs = null;
+let renderer = null;        // SpectrumRenderer, shared by both modes
+let styleCheckCounter = 0;
+
+// Spectrum handed to the renderer: NUM_LEVELS log-spaced bands, 25 Hz – 14 kHz
+// (the same layout the native host sends)
+const NUM_LEVELS = 128;
+const LEVEL_MIN_HZ = 25, LEVEL_MAX_HZ = 14000;
+const levels = new Float32Array(NUM_LEVELS);
 
 // Display media mode state
 let audioCtx = null;
 let analyser = null;
 let source = null;
 let stream = null;
-let freqData = null;
-let motionAnalyzer = null;
-let currentVizStyle = 'line';
-let currentVizColor = 'neon-city';
-let styleCheckCounter = 0;
+let freqData = null;        // byte spectrum, used for the scene band energies
+let floatFreqData = null;   // dB spectrum, used for the bars
+let levelBinRanges = null;  // [startBin, endBin) per level
+let levelWeightsDb = null;  // A-weighting per level
 
 // Native messaging mode state
 let nativePort = null;
-let nativeBins = new Float32Array(128);
-let nativeCanvas = null;
-let nativeCtx = null;
-// (peak tracking uses peakHold array, declared with HALF_BARS below)
+let nativeBins = new Float32Array(NUM_LEVELS);
 
 // Scene baselines
 let baseBloom = 7;
@@ -174,23 +177,8 @@ async function tryNativeStart() {
       return false;
     }
 
-    // Set up native mode — custom canvas bar renderer (no audioMotion, no synthesis)
     mode = 'native';
-
-    const container = document.getElementById('visualizer-container');
-    container.classList.add('active');
-
-    // Create canvas for native bar rendering
-    nativeCanvas = document.createElement('canvas');
-    nativeCanvas.style.cssText = 'width:100%;height:100px;display:block;position:absolute;bottom:0;left:0;';
-    container.appendChild(nativeCanvas);
-    nativeCtx = nativeCanvas.getContext('2d');
-    resizeNativeCanvas();
-    window.addEventListener('resize', resizeNativeCanvas);
-
-    // Init peak hold arrays
-    interpPeaks = new Float32Array(HALF_BARS * 2);
-    peakHold = new Float32Array(HALF_BARS * 2);
+    createRenderer();
 
     setupSceneEffects();
     if (getSetting('viz-3d-beams')) setup3DBeams();
@@ -216,288 +204,82 @@ async function tryNativeStart() {
 
 function onNativeMessage(msg) {
   if (msg.bins) {
-    for (let i = 0; i < 128 && i < msg.bins.length; i++) {
+    for (let i = 0; i < NUM_LEVELS && i < msg.bins.length; i++) {
       nativeBins[i] = msg.bins[i];
     }
   }
   if (msg.bands) {
-    smoothSubBass += (msg.bands.subBass - smoothSubBass) * LERP_FAST;
-    smoothBass    += (msg.bands.bass - smoothBass) * LERP_FAST;
-    smoothLowMid  += (msg.bands.lowMid - smoothLowMid) * LERP_MED;
-    smoothMid     += (msg.bands.mid - smoothMid) * LERP_MED;
-    smoothPresence += (msg.bands.presence - smoothPresence) * LERP_SLOW;
-    smoothHigh    += (msg.bands.high - smoothHigh) * LERP_SLOW;
+    // Same auto gain as the bars, so the city reacts at low volume too
+    const b = (v) => Math.min(1, (v || 0) * nativeGain);
+    smoothSubBass += (b(msg.bands.subBass) - smoothSubBass) * LERP_FAST;
+    smoothBass    += (b(msg.bands.bass) - smoothBass) * LERP_FAST;
+    smoothLowMid  += (b(msg.bands.lowMid) - smoothLowMid) * LERP_MED;
+    smoothMid     += (b(msg.bands.mid) - smoothMid) * LERP_MED;
+    smoothPresence += (b(msg.bands.presence) - smoothPresence) * LERP_SLOW;
+    smoothHigh    += (b(msg.bands.high) - smoothHigh) * LERP_SLOW;
   }
-  if (msg.beat) beatDecay = 1;
+  // msg.beat is ignored: the host's beat check uses a fixed loudness
+  // threshold, so we detect beats here on the gain-adjusted bands instead
 }
-
 
 function tickNative() {
   if (!active || mode !== 'native') return;
   animFrameId = requestAnimationFrame(tickNative);
 
-  styleCheckCounter++;
-  if (styleCheckCounter % 30 === 0) {
-    const want3d = !!getSetting('viz-3d-beams');
-    if (want3d && !beams3dActive) setup3DBeams();
-    else if (!want3d && beams3dActive) teardown3DBeams();
+  if (++styleCheckCounter % 30 === 0) syncVizSettings();
+
+  // Auto gain: follow the loudest bin (instant rise, slow fall)
+  let frameMax = 0;
+  for (let i = 0; i < NUM_LEVELS; i++) if (nativeBins[i] > frameMax) frameMax = nativeBins[i];
+  nativeEnv = Math.max(frameMax, nativeEnv * AGC_RELEASE, NATIVE_MIN_ENV);
+  nativeGain = Math.min(NATIVE_MAX_GAIN, Math.max(1, NATIVE_TARGET / nativeEnv)) * sensitivity;
+
+  // Native bins are linear amplitudes; a 4th root spreads quiet detail out
+  // (and a small floor keeps a faint baseline visible)
+  for (let i = 0; i < NUM_LEVELS; i++) {
+    const raw = nativeBins[i];
+    const v = raw < NATIVE_NOISE_GATE ? 0 : Math.min(1, raw * nativeGain);
+    levels[i] = Math.max(0.03, v > 0 ? Math.pow(v, 0.25) : 0);
   }
+  updateBeat();
+  renderer.render(levels, beatDecay);
 
-  beatDecay *= BEAT_DECAY;
-  beatCooldown = Math.max(0, beatCooldown - 1);
-
-  drawNativeBars();
   modulateScene(smoothSubBass, smoothBass, smoothLowMid, smoothMid, smoothPresence, smoothHigh, beatDecay);
   update3DBeams();
 }
 
-// ─── Native Canvas Bar Renderer ─────────────────────────────────────────────────
-// Mirrors audioMotion's bars-dense look: symmetrical (mirrored), gradient from settings
+// ─── Shared renderer helpers ────────────────────────────────────────────────────
 
-const GRADIENT_STOPS = {
-  'neon-city': [[0,'#ffe600'],[.08,'#00ff88'],[.18,'#00f0ff'],[.35,'#bf00ff'],[.55,'#ff00aa'],[.75,'#ff003c'],[1,'#ffffff']],
-  'synthwave': [[0,'#00ffe1'],[.1,'#00d4ff'],[.25,'#8b31ff'],[.45,'#f222ff'],[.65,'#ff2975'],[1,'#ffffff']],
-  'vaporwave': [[0,'#fffb96'],[.1,'#01cdfe'],[.22,'#05ffa1'],[.4,'#b967ff'],[.6,'#ff71ce'],[1,'#ffffff']],
-  'inferno':   [[0,'#330000'],[.1,'#ff0000'],[.2,'#ff4400'],[.35,'#ff8800'],[.55,'#ffcc00'],[.8,'#ffffff']],
-  'matrix':    [[0,'#001a00'],[.12,'#00cc44'],[.3,'#39ff14'],[.5,'#88ff55'],[.7,'#ccffcc'],[1,'#ffffff']],
-  'sunset':    [[0,'#0a0025'],[.08,'#4a0080'],[.2,'#e6005c'],[.35,'#ff6633'],[.55,'#ffcc33'],[.75,'#fff5b8'],[1,'#ffffff']],
-  'aurora':    [[0,'#0d0d2b'],[.1,'#00cc99'],[.2,'#00ffcc'],[.35,'#66ffff'],[.55,'#cc99ff'],[.75,'#ff66cc'],[1,'#ffffff']],
-  'ice':       [[0,'#000033'],[.08,'#003366'],[.18,'#0099cc'],[.35,'#00ddff'],[.55,'#aaeeff'],[.75,'#ffffff']],
-  'rainbow':   [[0,'#ff0000'],[.17,'#ff8800'],[.33,'#ffff00'],[.5,'#00ff00'],[.67,'#0088ff'],[.83,'#8800ff'],[1,'#ff00ff']],
-  'classic':   [[0,'#0000ff'],[.25,'#00ffff'],[.5,'#00ff00'],[.75,'#ffff00'],[1,'#ff0000']],
-};
-
-const HALF_BARS = 128;      // bars per side (total = 256 mirrored)
-let interpBins = new Float32Array(HALF_BARS);
-let smoothedBins = new Float32Array(HALF_BARS);     // frame-smoothed for fluid motion
-let interpPeaks = new Float32Array(HALF_BARS * 2);  // peak values per bar (left + right)
-let peakHold = new Float32Array(HALF_BARS * 2);     // hold counter (audioMotion gravity model)
-let currentNativeColor = '';
-let cachedGrad = null;
-
-// audioMotion-compatible peak settings
-const PEAK_GRAVITY = 3.8;       // thousands of px/s², same as audioMotion default
-const PEAK_HOLD_MS = 600;       // ms to hold before falling
-
-function resizeNativeCanvas() {
-  if (!nativeCanvas) return;
-  const dpr = window.devicePixelRatio || 1;
-  const rect = nativeCanvas.parentElement.getBoundingClientRect();
-  nativeCanvas.width = rect.width * dpr;
-  nativeCanvas.height = rect.height * dpr;
-  nativeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cachedGrad = null; // force gradient rebuild on resize
+function createRenderer() {
+  const container = document.getElementById('visualizer-container');
+  container.classList.add('active');
+  renderer = new SpectrumRenderer(container);
+  syncVizSettings();
 }
 
-function interpolateBins() {
-  const src = nativeBins;
-  const srcLen = 128;
-  const LINEAR_BOOST = 4; // same as audioMotion's linearBoost: 4
-
-  for (let i = 0; i < HALF_BARS; i++) {
-    const t = i / (HALF_BARS - 1);
-    const srcPos = t * (srcLen - 1);
-    const idx = Math.floor(srcPos);
-    const frac = srcPos - idx;
-
-    // Catmull-Rom cubic spline — 4 neighbors for smooth curves between bins
-    const p0 = src[Math.max(0, idx - 1)];
-    const p1 = src[idx];
-    const p2 = src[Math.min(srcLen - 1, idx + 1)];
-    const p3 = src[Math.min(srcLen - 1, idx + 2)];
-
-    const f2 = frac * frac;
-    const f3 = f2 * frac;
-    let val = 0.5 * (
-      (2 * p1) +
-      (-p0 + p2) * frac +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 +
-      (-p0 + 3 * p1 - 3 * p2 + p3) * f3
-    );
-    val = Math.max(0, val);
-
-    // linearBoost: val^(1/boost) — same as audioMotion's linearAmplitude + linearBoost
-    if (val > 0) val = Math.pow(val, 1 / LINEAR_BOOST);
-
-    // Minimum floor — bars never fully disappear (subtle base height)
-    val = Math.max(val, 0.04);
-
-    interpBins[i] = val;
-
-    // Frame-to-frame smoothing: snappy attack, smooth release
-    const target = interpBins[i];
-    if (target > smoothedBins[i]) {
-      smoothedBins[i] += (target - smoothedBins[i]) * 0.628;
-    } else {
-      smoothedBins[i] += (target - smoothedBins[i]) * 0.314;
-    }
-  }
+function destroyRenderer() {
+  if (renderer) { renderer.destroy(); renderer = null; }
 }
 
-function buildGradient(h) {
-  const colorName = getSetting('viz-color') || 'neon-city';
-  const stops = GRADIENT_STOPS[colorName] || GRADIENT_STOPS['neon-city'];
-  const grad = nativeCtx.createLinearGradient(0, h, 0, 0);
-  for (const [pos, color] of stops) grad.addColorStop(pos, color);
-  currentNativeColor = colorName;
-  cachedGrad = grad;
-  return grad;
-}
-
-function drawNativeBars() {
-  if (!nativeCtx || !nativeCanvas) return;
-  const w = nativeCanvas.parentElement.clientWidth;
-  const h = nativeCanvas.parentElement.clientHeight;
-  nativeCtx.clearRect(0, 0, w, h);
-
-  interpolateBins();
-
-  const halfW = w / 2;
-  const numBars = HALF_BARS;
-  const barSpaceRatio = 0.25;
-  const totalBarW = halfW / numBars;
-  const gap = totalBarW * barSpaceRatio;
-  const barW = totalBarW - gap;
-  const radius = Math.max(1, barW / 2);
-
-  // audioMotion gravity model: hold frames then accelerating fall
-  const fps = 60;
-  const holdFrames = Math.round(PEAK_HOLD_MS / 1000 * fps);
-
-  // Rebuild gradient if color changed
-  const colorName = getSetting('viz-color') || 'neon-city';
-  if (!cachedGrad || colorName !== currentNativeColor) buildGradient(h);
-
-  const stops = GRADIENT_STOPS[colorName] || GRADIENT_STOPS['neon-city'];
-
-  // Pre-compute bar positions and heights
-  const barHeights = new Float32Array(numBars);
-  const leftXs = new Float32Array(numBars);
-  const rightXs = new Float32Array(numBars);
-
-  for (let i = 0; i < numBars; i++) {
-    const binIdx = i;
-    barHeights[i] = (smoothedBins[binIdx] || 0) * h * 0.5;
-    leftXs[i] = halfW - (i + 1) * totalBarW + gap / 2;
-    rightXs[i] = halfW + i * totalBarW + gap / 2;
+// Pick up style / color / height / sensitivity / 3D-beam changes from settings
+function syncVizSettings() {
+  if (renderer) {
+    renderer.setStyle(getSetting('viz-style') || 'bars-dense');
+    renderer.setColor(getSetting('viz-color') || 'classic');
+    const smoothing = Number(getSetting('viz-smoothing'));
+    renderer.setSmoothing(Number.isFinite(smoothing) ? smoothing : 0.05);
   }
+  sensitivity = Math.max(0.1, Number(getSetting('viz-sensitivity')) || 0.5);
+  // The canvas is taller than the tallest bar (the top fades out), so size the
+  // container so that the tallest bar lands at the chosen % of the screen
+  const heightPct = Math.min(90, Math.max(5, Number(getSetting('viz-height')) || 14));
+  const container = document.getElementById('visualizer-container');
+  const cssHeight = `${(heightPct / MAX_BAR_HEIGHT).toFixed(2)}vh`;
+  if (container && container.style.height !== cssHeight) container.style.height = cssHeight;
 
-  // --- Pass 1: Glow layer ---
-  nativeCtx.save();
-  nativeCtx.shadowColor = stops[Math.floor(stops.length / 2)][1];
-  nativeCtx.shadowBlur = 12;
-  nativeCtx.shadowOffsetX = 0;
-  nativeCtx.shadowOffsetY = 0;
-  nativeCtx.fillStyle = cachedGrad;
-  nativeCtx.globalAlpha = 0.35;
-
-  for (let i = 0; i < numBars; i++) {
-    const barH = barHeights[i];
-    if (barH < 1) continue;
-    nativeCtx.beginPath();
-    nativeCtx.roundRect(leftXs[i] - 1, h - barH, barW + 2, barH, [radius, radius, 0, 0]);
-    nativeCtx.fill();
-    nativeCtx.beginPath();
-    nativeCtx.roundRect(rightXs[i] - 1, h - barH, barW + 2, barH, [radius, radius, 0, 0]);
-    nativeCtx.fill();
-  }
-  nativeCtx.restore();
-
-  // --- Pass 2: Main bars + peak update ---
-  // Beat flash: briefly brighten bars on beat hits
-  if (beatDecay > 0.3) {
-    nativeCtx.save();
-    nativeCtx.globalCompositeOperation = 'lighter';
-    nativeCtx.fillStyle = cachedGrad;
-    nativeCtx.globalAlpha = (beatDecay - 0.3) * 0.4;
-    for (let i = 0; i < numBars; i++) {
-      const barH = barHeights[i];
-      if (barH > 1) {
-        nativeCtx.beginPath();
-        nativeCtx.roundRect(leftXs[i], h - barH, barW, barH, [radius, radius, 0, 0]);
-        nativeCtx.fill();
-        nativeCtx.beginPath();
-        nativeCtx.roundRect(rightXs[i], h - barH, barW, barH, [radius, radius, 0, 0]);
-        nativeCtx.fill();
-      }
-    }
-    nativeCtx.restore();
-  }
-
-  nativeCtx.fillStyle = cachedGrad;
-  nativeCtx.globalAlpha = 1;
-
-  for (let i = 0; i < numBars; i++) {
-    const barH = barHeights[i];
-    const val = barH / (h * 0.9) || 0; // normalized 0-1
-
-    if (barH > 0.5) {
-      nativeCtx.beginPath();
-      nativeCtx.roundRect(leftXs[i], h - barH, barW, barH, [radius, radius, 0, 0]);
-      nativeCtx.fill();
-      nativeCtx.beginPath();
-      nativeCtx.roundRect(rightXs[i], h - barH, barW, barH, [radius, radius, 0, 0]);
-      nativeCtx.fill();
-    }
-
-    // Update peaks — audioMotion gravity model (v4.5.0)
-    // peakHold counts down from holdFrames; when < 0, gravity kicks in
-    const leftPi = i;
-    const rightPi = i + HALF_BARS;
-
-    for (const pi of [leftPi, rightPi]) {
-      if (val > interpPeaks[pi]) {
-        // New peak — reset hold timer
-        interpPeaks[pi] = val;
-        peakHold[pi] = holdFrames;
-      } else if (peakHold[pi] > 0) {
-        // Holding — count down
-        peakHold[pi]--;
-      } else {
-        // Falling — audioMotion formula: hold * gravity * 1000 / fps² / canvasHeight
-        // hold goes negative (-1, -2, -3...) each frame after hold expires
-        peakHold[pi]--;
-        const drop = (peakHold[pi] * PEAK_GRAVITY * 1e3 / (fps * fps)) / h;
-        interpPeaks[pi] = Math.max(0, interpPeaks[pi] + drop);
-      }
-    }
-
-    // Draw peak lines
-    const dotH = Math.max(1.5, barW * 0.3);
-    const leftPeakY = interpPeaks[leftPi] * h * 0.9;
-    const rightPeakY = interpPeaks[rightPi] * h * 0.9;
-
-    if (leftPeakY > dotH && leftPeakY > barH + 1) {
-      nativeCtx.beginPath();
-      nativeCtx.roundRect(leftXs[i], h - leftPeakY - dotH, barW, dotH, radius);
-      nativeCtx.fill();
-    }
-    if (rightPeakY > dotH && rightPeakY > barH + 1) {
-      nativeCtx.beginPath();
-      nativeCtx.roundRect(rightXs[i], h - rightPeakY - dotH, barW, dotH, radius);
-      nativeCtx.fill();
-    }
-  }
-
-  // --- Pass 3: Reflection ---
-  const reflectGrad = nativeCtx.createLinearGradient(0, h, 0, h + h * 0.25);
-  for (const [pos, color] of stops) reflectGrad.addColorStop(pos, color);
-
-  nativeCtx.save();
-  nativeCtx.globalAlpha = 0.12;
-  nativeCtx.fillStyle = reflectGrad;
-
-  for (let i = 0; i < numBars; i++) {
-    const reflH = barHeights[i] * 0.24;
-    if (reflH < 0.5) continue;
-    nativeCtx.beginPath();
-    nativeCtx.roundRect(leftXs[i], h, barW, reflH, [0, 0, radius, radius]);
-    nativeCtx.fill();
-    nativeCtx.beginPath();
-    nativeCtx.roundRect(rightXs[i], h, barW, reflH, [0, 0, radius, radius]);
-    nativeCtx.fill();
-  }
-  nativeCtx.restore();
+  const want3d = !!getSetting('viz-3d-beams');
+  if (want3d && !beams3dActive) setup3DBeams();
+  else if (!want3d && beams3dActive) teardown3DBeams();
 }
 
 function cleanupNative() {
@@ -506,16 +288,10 @@ function cleanupNative() {
     try { nativePort.disconnect(); } catch {}
     nativePort = null;
   }
-  if (nativeCanvas) {
-    window.removeEventListener('resize', resizeNativeCanvas);
-    nativeCanvas.remove();
-    nativeCanvas = null;
-    nativeCtx = null;
-  }
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  animFrameId = null;
+  destroyRenderer();
   nativeBins.fill(0);
-  smoothedBins.fill(0);
-  interpPeaks.fill(0);
-  peakHold.fill(0);
   resetSmoothing();
 }
 
@@ -553,36 +329,17 @@ async function startDisplayMedia() {
 
     audioCtx = new AudioContext();
     analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0.7;
+    analyser.fftSize = 8192; // fine enough to separate the lowest bass bands
+    analyser.smoothingTimeConstant = 0.8;
     freqData = new Uint8Array(analyser.frequencyBinCount);
+    floatFreqData = new Float32Array(analyser.frequencyBinCount);
+    prepareLevelBins();
 
     source = audioCtx.createMediaStreamSource(new MediaStream(audioTracks));
     source.connect(analyser);
 
-    // audioMotion bar visualizer
-    const container = document.getElementById('visualizer-container');
-    container.classList.add('active');
-
-    motionAnalyzer = new AudioMotionAnalyzer(container, {
-      audioCtx, connectSpeakers: false,
-      mode: 10, frequencyScale: 'log', lineWidth: 2, fillAlpha: 0.3,
-      showPeaks: true, peakLine: true, peakHoldTime: 600, peakFadeTime: 1000,
-      smoothing: 0.75, ledBars: false, roundBars: false, barSpace: 0.1,
-      reflexRatio: 0, reflexAlpha: 0, mirror: -1,
-      overlay: true, bgAlpha: 0, showBgColor: false,
-      showScaleX: false, showScaleY: false, weightingFilter: 'A',
-      linearAmplitude: true, linearBoost: 4,
-      minDecibels: -70, maxDecibels: -20, minFreq: 20, maxFreq: 20000,
-    });
-
-    registerGradients();
-    motionAnalyzer.gradient = getSetting('viz-color') || 'neon-city';
-    motionAnalyzer.connectInput(source);
-    currentVizStyle = '';
-    applyVizStyle(getSetting('viz-style') || 'line');
-
     mode = 'display';
+    createRenderer();
     setupSceneEffects();
     if (getSetting('viz-3d-beams')) setup3DBeams();
 
@@ -602,18 +359,11 @@ function tickDisplay() {
   if (!active || !analyser || mode !== 'display') return;
   animFrameId = requestAnimationFrame(tickDisplay);
 
-  styleCheckCounter++;
-  if (styleCheckCounter % 30 === 0) {
-    const newStyle = getSetting('viz-style') || 'line';
-    if (newStyle !== currentVizStyle) applyVizStyle(newStyle);
-    const newColor = getSetting('viz-color') || 'neon-city';
-    if (newColor !== currentVizColor) { currentVizColor = newColor; motionAnalyzer.gradient = newColor; }
-    const want3d = !!getSetting('viz-3d-beams');
-    if (want3d && !beams3dActive) setup3DBeams();
-    else if (!want3d && beams3dActive) teardown3DBeams();
-  }
+  if (++styleCheckCounter % 30 === 0) syncVizSettings();
 
   analyser.getByteFrequencyData(freqData);
+  analyser.getFloatFrequencyData(floatFreqData);
+  computeDisplayLevels();
   const subBass = bandEnergy(BANDS.subBass[0], BANDS.subBass[1]);
   const bass = bandEnergy(BANDS.bass[0], BANDS.bass[1]);
   const lowMid = bandEnergy(BANDS.lowMid[0], BANDS.lowMid[1]);
@@ -628,6 +378,25 @@ function tickDisplay() {
   smoothPresence += (presence - smoothPresence) * LERP_SLOW;
   smoothHigh += (high - smoothHigh) * LERP_SLOW;
 
+  updateBeat();
+  renderer.render(levels, beatDecay);
+  modulateScene(smoothSubBass, smoothBass, smoothLowMid, smoothMid, smoothPresence, smoothHigh, beatDecay);
+  update3DBeams();
+}
+
+function cleanupDisplayMedia() {
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  animFrameId = null;
+  destroyRenderer();
+  if (source) source.disconnect();
+  if (audioCtx) audioCtx.close();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  audioCtx = analyser = source = stream = freqData = floatFreqData = null;
+  resetSmoothing();
+}
+
+// Beat detection on the smoothed (gain-adjusted) bands, shared by both modes
+function updateBeat() {
   const beatEnergy = smoothSubBass * 0.56 + smoothBass * 0.32 + smoothLowMid * 0.12;
   const rising = beatEnergy > prevBeatEnergy * BEAT_THRESHOLD;
   const beatDelta = beatEnergy - prevBeatEnergy;
@@ -636,25 +405,13 @@ function tickDisplay() {
   beatDecay *= BEAT_DECAY;
   beatCooldown = isBeat ? BEAT_COOLDOWN_FRAMES : Math.max(0, beatCooldown - 1);
   prevBeatEnergy = beatEnergy;
-
-  modulateScene(smoothSubBass, smoothBass, smoothLowMid, smoothMid, smoothPresence, smoothHigh, beatDecay);
-  update3DBeams();
-}
-
-function cleanupDisplayMedia() {
-  if (animFrameId) cancelAnimationFrame(animFrameId);
-  animFrameId = null;
-  if (motionAnalyzer) { motionAnalyzer.destroy(); motionAnalyzer = null; }
-  if (source) source.disconnect();
-  if (audioCtx) audioCtx.close();
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  audioCtx = analyser = source = stream = freqData = null;
-  resetSmoothing();
 }
 
 function resetSmoothing() {
   smoothSubBass = smoothBass = smoothLowMid = smoothMid = smoothPresence = smoothHigh = 0;
   prevBeatEnergy = beatDecay = beatCooldown = 0;
+  nativeEnv = 0; nativeGain = 1;
+  displayEnvDb = DISPLAY_MIN_ENV_DB; displayOffsetDb = 0;
   cachedRefs = null;
 }
 
@@ -675,39 +432,87 @@ function bandEnergy(startHz, endHz) {
   return Math.pow(Math.sqrt(sum / (e - s)), 0.8);
 }
 
-// ─── audioMotion gradients & presets ────────────────────────────────────────────
+// ─── Spectrum → bar levels (display media mode) ─────────────────────────────────
 
-function registerGradients() {
-  const compress = .9; // full gradient reached at 60% bar height
-  for (const [name, stops] of Object.entries(GRADIENT_STOPS)) {
-    // Stretch positions so colors appear sooner; clamp to 1 and drop duplicates
-    const mapped = [];
-    for (const [pos, color] of stops) {
-      const p = Math.min(pos / compress, 1);
-      if (mapped.length === 0 || p > mapped[mapped.length - 1].pos) {
-        mapped.push({ color, pos: p });
-      }
-    }
-    motionAnalyzer.registerGradient(name, { colorStops: mapped });
+const LEVEL_MIN_DB = -85;   // at or below this the bar is empty
+const LEVEL_MAX_DB = -25;   // at or above this the bar is full
+
+// ─── Auto gain ──────────────────────────────────────────────────────────────────
+// Music played quietly (e.g. Spotify at 40%) reaches the visualizer quietly
+// too. Both modes follow how loud the last few seconds were (instant rise,
+// slow fall) and boost quiet audio back up to a lively level. The Sensitivity
+// setting multiplies the result.
+
+const AGC_RELEASE = 0.997;          // native: envelope halves after ~4 s of quiet
+const AGC_RELEASE_DB = 0.05;        // display: envelope falls ~3 dB per second
+let sensitivity = 1;
+
+// Native mode works on linear amplitudes (0..1)
+const NATIVE_TARGET = 0.5;          // loudest bin is boosted to about this
+const NATIVE_MIN_ENV = 0.006;       // caps the boost (~80x) so silence stays flat
+const NATIVE_MAX_GAIN = 80;
+const NATIVE_NOISE_GATE = 0.0003;   // ignore hiss below this
+let nativeEnv = 0;
+let nativeGain = 1;
+
+// Display mode works in dB: the whole spectrum is shifted up by an offset
+const DISPLAY_TARGET_DB = LEVEL_MAX_DB - 4;
+const DISPLAY_MIN_ENV_DB = -75;
+const DISPLAY_MAX_BOOST_DB = 40;
+let displayEnvDb = DISPLAY_MIN_ENV_DB;
+let displayOffsetDb = 0;
+
+// A-weighting (IEC 61672) in dB: follows how loud each frequency sounds to
+// people, so rumbling bass doesn't drown out everything else
+function aWeightingDb(f) {
+  const f2 = f * f;
+  const ra = (12194 ** 2 * f2 * f2) /
+    ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2));
+  return 20 * Math.log10(ra) + 2.0;
+}
+
+// Work out which FFT bins feed each log-spaced level band (once per start)
+function prepareLevelBins() {
+  const binHz = audioCtx.sampleRate / analyser.fftSize;
+  const ratio = Math.pow(LEVEL_MAX_HZ / LEVEL_MIN_HZ, 1 / NUM_LEVELS);
+  levelBinRanges = [];
+  levelWeightsDb = new Float32Array(NUM_LEVELS);
+  for (let i = 0; i < NUM_LEVELS; i++) {
+    const lo = LEVEL_MIN_HZ * Math.pow(ratio, i);
+    const hi = lo * ratio;
+    const start = Math.min(floatFreqData.length - 1, Math.floor(lo / binHz));
+    const end = Math.min(floatFreqData.length, Math.max(start + 1, Math.ceil(hi / binHz)));
+    levelBinRanges.push([start, end]);
+    levelWeightsDb[i] = aWeightingDb(Math.sqrt(lo * hi));
   }
 }
 
-const VIZ_PRESETS = {
-  'line':        { mode: 10, lineWidth: 2, fillAlpha: 0.3, ledBars: false, roundBars: false, outlineBars: false, lumiBars: false, radial: false, mirror: -1, barSpace: 0.1,  bgAlpha: 0, showBgColor: false, spinSpeed: 0, linearBoost: 4 },
-  'bars-dense':  { mode: 2,  lineWidth: 0, fillAlpha: 1,   ledBars: false, roundBars: true,  outlineBars: false, lumiBars: false, radial: false, mirror: -1, barSpace: 0.15, bgAlpha: 0, showBgColor: false, spinSpeed: 0, linearBoost: 4 },
-  'bars-medium': { mode: 5,  lineWidth: 0, fillAlpha: 1,   ledBars: false, roundBars: true,  outlineBars: false, lumiBars: false, radial: false, mirror: -1, barSpace: 0.2,  bgAlpha: 0, showBgColor: false, spinSpeed: 0, linearBoost: 4 },
-  'bars-wide':   { mode: 7,  lineWidth: 0, fillAlpha: 1,   ledBars: false, roundBars: true,  outlineBars: false, lumiBars: false, radial: false, mirror: -1, barSpace: 0.3,  bgAlpha: 0, showBgColor: false, spinSpeed: 0, linearBoost: 4 },
-  'led':         { mode: 3,  lineWidth: 0, fillAlpha: 1,   ledBars: true,  roundBars: false, outlineBars: false, lumiBars: false, radial: false, mirror: -1, barSpace: 0.1,  bgAlpha: 0, showBgColor: false, spinSpeed: 0, linearBoost: 4 },
-  'radial':      { mode: 3,  lineWidth: 0, fillAlpha: 1,   ledBars: false, roundBars: true,  outlineBars: false, lumiBars: false, radial: true,  mirror: 0,  barSpace: 0.15, bgAlpha: 0, showBgColor: false, spinSpeed: 1, linearBoost: 4 },
-  'fft':         { mode: 0,  lineWidth: 0, fillAlpha: 1,   ledBars: false, roundBars: false, outlineBars: false, lumiBars: false, radial: false, mirror: -1, barSpace: 0,    bgAlpha: 0, showBgColor: false, spinSpeed: 0, linearBoost: 4 },
-  'outline':     { mode: 3,  lineWidth: 0, fillAlpha: 1,   ledBars: false, roundBars: false, outlineBars: true,  lumiBars: false, radial: false, mirror: -1, barSpace: 0.2,  bgAlpha: 0, showBgColor: false, spinSpeed: 0, linearBoost: 4 },
-  'lumi':        { mode: 4,  lineWidth: 0, fillAlpha: 1,   ledBars: false, roundBars: true,  outlineBars: false, lumiBars: true,  radial: false, mirror: -1, barSpace: 0.3,  bgAlpha: 0.5, showBgColor: true, spinSpeed: 0, linearBoost: 4.5 },
-};
+function computeDisplayLevels() {
+  let frameMaxDb = -Infinity;
+  for (let i = 0; i < NUM_LEVELS; i++) {
+    const [start, end] = levelBinRanges[i];
+    // Average the power of the FFT bins in this band (smoother than the loudest bin)
+    let power = 0;
+    for (let j = start; j < end; j++) power += Math.pow(10, floatFreqData[j] / 10);
+    let db = 10 * Math.log10(power / (end - start)) + levelWeightsDb[i];
+    if (db > frameMaxDb) frameMaxDb = db;
+    const v = (db + displayOffsetDb - LEVEL_MIN_DB) / (LEVEL_MAX_DB - LEVEL_MIN_DB);
+    levels[i] = Math.max(0.03, Math.min(1, v || 0));
+  }
 
-function applyVizStyle(style) {
-  if (!motionAnalyzer || currentVizStyle === style) return;
-  motionAnalyzer.setOptions(VIZ_PRESETS[style] || VIZ_PRESETS['line']);
-  currentVizStyle = style;
+  // Auto gain for the next frame
+  displayEnvDb = Math.max(frameMaxDb, displayEnvDb - AGC_RELEASE_DB, DISPLAY_MIN_ENV_DB);
+  const boost = Math.min(DISPLAY_MAX_BOOST_DB, Math.max(0, DISPLAY_TARGET_DB - displayEnvDb));
+  displayOffsetDb = boost + 20 * Math.log10(sensitivity);
+
+  // The byte spectrum (used for the city's band energies) maps
+  // [minDecibels, maxDecibels] to 0..255, so shift that window by the same
+  // offset. Move the bound on the far side first so min stays below max.
+  const wantMin = -100 - displayOffsetDb, wantMax = -30 - displayOffsetDb;
+  if (Math.abs(analyser.maxDecibels - wantMax) > 0.5) {
+    if (wantMax < analyser.maxDecibels) { analyser.minDecibels = wantMin; analyser.maxDecibels = wantMax; }
+    else { analyser.maxDecibels = wantMax; analyser.minDecibels = wantMin; }
+  }
 }
 
 // ─── 3D Scene Effects ───────────────────────────────────────────────────────────
