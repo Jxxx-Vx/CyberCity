@@ -31,6 +31,7 @@ A Chrome new tab page that drops you into a living 3D cyberpunk city. It also wo
 - [Troubleshooting](#troubleshooting)
 - [Privacy and data](#privacy-and-data)
 - [Project structure](#project-structure)
+- [Credits](#credits)
 
 ---
 
@@ -123,7 +124,7 @@ The avatar button in the top-left shows your Google profile. Its OAuth client is
 
 ### The city
 
-- A procedurally generated city of 400+ buildings with neon bloom, PBR textures, sweeping spotlights and patrolling drones.
+- A procedurally generated city of 400+ buildings with neon bloom, PBR textures, sweeping spotlights and patrolling drones. The building models and textures come from Jeff Beene's [SynthCity](https://github.com/jeffbeene/synthcity) (see [Credits](#credits)).
 - **Weather modes** are switched with `/weather <mode>` or by voice:
 
 | Mode | What happens |
@@ -318,7 +319,7 @@ Network calls only go to the services each feature needs: Google Suggest (search
 │   └── utils.js
 ├── css/                     # One stylesheet per feature
 ├── lib/                     # Bundled Three.js r170, GSAP 3, audioMotion-analyzer
-├── assets/                  # Fonts, building models, textures
+├── assets/                  # Fonts, building models and textures (from SynthCity)
 ├── native-host/             # Optional Windows system-audio helper (Python)
 └── docs/screenshots/        # Images used in this README
 ```
@@ -329,6 +330,15 @@ To work on the code, edit the files, reload the extension in `chrome://extension
 
 ---
 
+## Credits
+
+- **[SynthCity](https://github.com/jeffbeene/synthcity)** by **Jeff Beene**: an infinite procedural cyberpunk city built with Three.js. NeoTab's city is built on its building models (`assets/models/`) and textures (`assets/textures/`), and on its approach to OBJ buildings with emissive textures and bloom. SynthCity is released under the MIT License, Copyright (c) 2024 Jeff Beene. See [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt).
+- **[Three.js](https://threejs.org/)**, **[GSAP](https://gsap.com/)** and **[audioMotion-analyzer](https://audiomotion.dev/)**, bundled in `lib/` under their own licenses.
+
+---
+
 ## License
 
-All rights reserved.
+NeoTab's own code is all rights reserved.
+
+The SynthCity building models and textures in `assets/models/` and `assets/textures/` are not covered by that. They remain under the MIT License, Copyright (c) 2024 Jeff Beene. The full text is in [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt). The bundled libraries in `lib/` keep their own licenses.
