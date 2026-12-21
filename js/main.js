@@ -14,7 +14,7 @@ import { initAudioButton } from './audio.js';
 import { initWeather } from './weather.js';
 import { initNotes } from './notes.js';
 import { initAssistantVisual, setVisualState } from './ai-visual.js';
-import { initVoiceAssistant } from './ai-voice.js';
+import { initVoiceAssistant, submitAssistantText } from './ai-voice.js';
 import { executeCommand } from './commands.js';
 import { getSceneRefs } from './city.js';
 import { initSpotify, pauseSpotify, resumeSpotify } from './spotify.js';
@@ -62,6 +62,39 @@ async function init() {
       vaIndicator.classList.remove('active');
       vaStatus.textContent = '';
     }
+  });
+
+  const layoutToggle = document.getElementById('va-layout-toggle');
+  const chatForm = document.getElementById('va-chat-form');
+  const chatInput = document.getElementById('va-chat-input');
+  const setChatLayout = (enabled) => {
+    document.body.classList.toggle('va-chat-layout', enabled);
+    layoutToggle.setAttribute('aria-pressed', String(enabled));
+    document.getElementById('va-chat-panel').setAttribute('aria-hidden', String(!enabled));
+    localStorage.setItem('neotab-chat-layout', enabled ? 'on' : 'off');
+    if (enabled) chatInput.focus();
+  };
+  setChatLayout(localStorage.getItem('neotab-chat-layout') === 'on');
+  layoutToggle.addEventListener('click', () => {
+    setChatLayout(!document.body.classList.contains('va-chat-layout'));
+  });
+  chatForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const message = chatInput.value.trim();
+    if (!message) return;
+    chatInput.value = '';
+    chatInput.style.height = 'auto';
+    await submitAssistantText(message);
+  });
+  chatInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      chatForm.requestSubmit();
+    }
+  });
+  chatInput.addEventListener('input', () => {
+    chatInput.style.height = 'auto';
+    chatInput.style.height = `${Math.min(chatInput.scrollHeight, 120)}px`;
   });
 
   // Staggered reveal of center HUD panels

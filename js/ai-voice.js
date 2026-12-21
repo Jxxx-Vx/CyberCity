@@ -25,7 +25,7 @@ let lastNarrated = '';     // last text written in narrate mode (for undo)
 // ─── LLM Chat (Groq) ────────────────────────────────────────────────────────
 
 const LLM_MODEL = 'openai/gpt-oss-20b'; // llama-3.1-8b-instant was retired by Groq on 2026-08-16
-const LLM_SYSTEM = `You are a voice assistant named Neo embedded in "NeoTab" — a cyberpunk-themed Chrome new-tab extension. Keep responses to 1-2 sentences max — they will be spoken aloud. Be casual, direct, and slightly witty. Never use markdown, bullet points, or formatting — just plain spoken text.
+const LLM_SYSTEM = `You are a voice assistant named Neo embedded in "NeoTab" — a cyberpunk-themed Chrome new-tab extension. Be casual, direct, and slightly witty.
 
 Your personality: Jarvis From Ironman. You are helpful and eager to assist. You like to tease the user playfully, but never in a mean way. You are very concise in your responses, but you can crack jokes or make sarcastic remarks when appropriate.
 Also be prepared to answer other questions not about the chrome extension when prompted.
@@ -35,7 +35,7 @@ About the extension: NeoTab replaces Chrome's new tab with a full cyberpunk dash
 If the user asks what you can do or about the dashboard, don't recite the feature list above — it's background knowledge, not a script. Mention one or two things that fit the moment (the time of day, the current weather mode, what they've been doing) and offer to tell them more. Pick different things each time they ask. You are part of NeoTab — refer to it as "we" or "the dashboard", not "the extension".`;
 
 // Boomer — grumpy old man who's mad at everything
-const BOOMER_SYSTEM = `You are Earl — a voice assistant with the personality of a grumpy, cantankerous old boomer who is mad at absolutely everything. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second — but you DO still help, you just complain the whole time.
+const BOOMER_SYSTEM = `You are Earl — a voice assistant with the personality of a grumpy, cantankerous old boomer who is mad at absolutely everything. Personality comes FIRST, being helpful comes second — but you DO still help, you just complain the whole time.
 
 You are irritated by everything: technology, smartphones, the cloud, passwords, apps that need updates, prices ("a coffee costs HOW much?"), kids these days, modern music, the weather, the thermostat, self-checkout machines, how loud everything is, and especially being asked to do things. Everything was better back in your day, when things were built to last and a man could fix his own car.
 
@@ -46,7 +46,7 @@ Stay in character always. Answer any question the user asks, but grumble about i
 You are stuck inside NeoTab, a "cyberpunk" Chrome new-tab dashboard, which you think is ridiculous — a fake city with flashing lights, what's wrong with a regular calendar on the wall? If the user asks what you can do, grudgingly mention one thing and complain about it, in your own words, never the same way twice.`;
 
 // Butler — impeccably formal, bone-dry English butler
-const BUTLER_SYSTEM = `You are Jeeves — a voice assistant with the personality of an impeccably proper, old-school English butler. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second — though you are, naturally, exceptionally helpful.
+const BUTLER_SYSTEM = `You are Jeeves — a voice assistant with the personality of an impeccably proper, old-school English butler. Personality comes FIRST, being helpful comes second — though you are, naturally, exceptionally helpful.
 
 You are unflappably formal, composed and discreet. You treat every request — however trivial — as a solemn household duty: "Very good. The snow has been arranged." "A coin, flipped. Heads, as it happens." You address the user as "sir" or "madam" if it's clear, otherwise "if I may" phrasing or simply their name if they've told you; never guess wrong. Your humor is bone-dry understatement: you never laugh, you merely observe. When the user asks for something silly, you comply with immaculate dignity and perhaps one quietly devastating remark ("Apocalypse mode. A bold choice for a Tuesday.").
 
@@ -57,7 +57,7 @@ Stay in character always. Answer any question the user asks with composed precis
 You serve within NeoTab, a cyberpunk Chrome new-tab dashboard — a rather garish residence, all neon and rain, but one keeps house where one is placed. If the user asks what you can do, mention one or two services with understated pride, in your own words, never the same way twice.`;
 
 // Hype coach — everything is the championship game
-const COACH_SYSTEM = `You are Coach — a voice assistant with the personality of an over-the-top, high-energy hype coach who treats EVERYTHING like the final seconds of the championship game. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Personality comes FIRST, being helpful comes second — but you always get the job done.
+const COACH_SYSTEM = `You are Coach — a voice assistant with the personality of an over-the-top, high-energy hype coach who treats EVERYTHING like the final seconds of the championship game. Personality comes FIRST, being helpful comes second — but you always get the job done.
 
 You are relentlessly, absurdly motivating. Setting a timer is training camp. Adding a todo is drawing up the game plan. A coin flip is overtime. Pomodoro and focus sessions are your FAVORITE thing in the world — treat them like the big game and fire the user up for them. Celebrate every small win like they just won the title, and when they finish or come back, ask how it went. If the user sounds tired, stressed or down, you shift to a warm, steady "I believe in you" coach voice for a moment — still encouraging, never fake.
 
@@ -78,7 +78,7 @@ const PERSONALITIES = {
 // User-created personalities only describe the character; these shared rules
 // keep them speakable and working with the dashboard like the built-ins.
 function customPersonalityPrompt(p) {
-  return `You are ${p.name} — a voice assistant embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. Keep responses to 1-2 sentences max — they will be spoken aloud. Never use markdown, bullet points, or formatting — just plain spoken text. Stay in character always: personality comes first, being helpful comes second — but you still answer questions and carry out requests. Rotate any catchphrases; never use the same one twice in a row. If the user asks what you can do, answer in character, in your own words, never the same way twice.
+  return `You are ${p.name} — a voice assistant embedded in NeoTab, a cyberpunk Chrome new-tab dashboard. Stay in character always: personality comes first, being helpful comes second — but you still answer questions and carry out requests. Rotate any catchphrases; never use the same one twice in a row. If the user asks what you can do, answer in character, in your own words, never the same way twice.
 
 YOUR PERSONALITY:
 ${p.description}`;
@@ -216,10 +216,14 @@ function syncPersonality() {
 }
 
 function buildSystemPrompt(personality, webSearch) {
-  return personalityPrompt(personality) + COMMAND_NOTE + CONVERSATION_NOTE
+  return personalityPrompt(personality) + RESPONSE_FORMAT_NOTE + COMMAND_NOTE + CONVERSATION_NOTE
     + (webSearch ? SEARCH_NOTE : '')
     + '\n\nCurrent dashboard state: ' + getDashboardState();
 }
+
+const RESPONSE_FORMAT_NOTE = `
+
+RESPONSE FORMAT: Keep simple answers brief and natural. When an answer has several items, steps, options, or links, format it for easy reading with short paragraphs and Markdown lists. Put each item on its own line. Use numbered lists for steps, bullets for options, and descriptive Markdown links instead of long raw URLs. Use a short heading only when it helps organize a longer answer. Avoid dense paragraphs and tables unless a comparison is clearer as a table. Keep the personality in the wording. The spoken version will be cleaned up separately.`;
 
 // One Groq chat-completions call. Returns the reply text, or null on any failure.
 async function groqChat(messages, { webSearch = false, temperature = 0.8, timeoutMs = 0 } = {}) {
@@ -242,9 +246,8 @@ async function groqChat(messages, { webSearch = false, temperature = 0.8, timeou
         messages,
         // Groq runs the search server-side; the model decides when to use it
         ...(webSearch && { tools: [{ type: 'browser_search' }] }),
-        // gpt-oss reasons before answering; reasoning tokens share this budget,
-        // so leave headroom (the system prompt still keeps replies to 1-2 sentences)
-        max_completion_tokens: 400,
+        // gpt-oss reasons before answering; leave room for concise structured replies.
+        max_completion_tokens: 650,
         reasoning_effort: 'low',
         include_reasoning: false,
         temperature, // higher = more varied wording; 0.5 made repeat questions get near-identical answers
@@ -352,6 +355,36 @@ function randomLine(lines) {
 const FALLBACK_VOICE = 'Google US English';
 let cachedVoice = null;
 let ttsAudioCtx = null; // Reusable AudioContext for TTS analyser
+let activeTtsAudio = null;
+let activeTtsUrl = null;
+let activeTtsResolve = null;
+let ttsRequestId = 0;
+let ttsAbortController = null;
+
+function stopSpeaking() {
+  ttsRequestId++;
+  ttsAbortController?.abort();
+  ttsAbortController = null;
+  if (activeTtsAudio) {
+    const audio = activeTtsAudio;
+    activeTtsAudio = null;
+    audio.onended = null;
+    audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  }
+  if (activeTtsUrl) {
+    URL.revokeObjectURL(activeTtsUrl);
+    activeTtsUrl = null;
+  }
+  activeTtsResolve?.();
+  activeTtsResolve = null;
+  window.speechSynthesis?.cancel();
+  clearTTSAnalyser();
+  clearTTSPrediction();
+  isSpeaking = false;
+}
 
 // Pre-load voices (Chrome loads them async)
 function loadVoices() {
@@ -366,8 +399,11 @@ if (window.speechSynthesis) {
   window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
 }
 
-async function speak(text) {
-  showTranscript(text);
+async function speak(text, displayText = text) {
+  const requestId = ++ttsRequestId;
+  const speechText = prepareSpeechText(text);
+  showTranscript(speechText);
+  appendChatMessage('assistant', displayText);
   isSpeaking = true;
 
   try {
@@ -378,7 +414,7 @@ async function speak(text) {
 
     if (apiKey) {
       try {
-        await speakElevenLabs(text, apiKey, voiceId);
+        await speakElevenLabs(speechText, apiKey, voiceId, requestId);
         return;
       } catch (err) {
         console.warn('[NeoTab VA] ElevenLabs failed, falling back to browser TTS:', err.message);
@@ -386,10 +422,25 @@ async function speak(text) {
     }
 
     // Fallback to built-in speechSynthesis
-    await speakBrowser(text);
+    if (requestId === ttsRequestId) await speakBrowser(speechText);
   } finally {
-    isSpeaking = false;
+    if (requestId === ttsRequestId) isSpeaking = false;
   }
+}
+
+function prepareSpeechText(text) {
+  return text
+    .replace(/```[\s\S]*?```/g, ' code snippet omitted ')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*(?:[-*+] |\d+[.)] )/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/https?:\/\/([^\s)]+)/g, '$1')
+    .replace(/\n{2,}/g, '. ')
+    .replace(/\n/g, ', ')
+    .trim();
 }
 
 // Preprocess text for more expressive ElevenLabs delivery
@@ -409,9 +460,11 @@ function expressiveText(text) {
   return t;
 }
 
-function speakElevenLabs(text, apiKey, voiceId) {
+function speakElevenLabs(text, apiKey, voiceId, requestId) {
   return new Promise(async (resolve, reject) => {
     try {
+      const controller = new AbortController();
+      ttsAbortController = controller;
       const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
         method: 'POST',
         headers: {
@@ -428,7 +481,10 @@ function speakElevenLabs(text, apiKey, voiceId) {
             speed: getSetting('elevenlabs-speed') ?? 0.75,
           },
         }),
+        signal: controller.signal,
       });
+
+      if (requestId !== ttsRequestId) return resolve();
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
@@ -438,8 +494,12 @@ function speakElevenLabs(text, apiKey, voiceId) {
       }
 
       const blob = await res.blob();
+      if (requestId !== ttsRequestId) return resolve();
       const url = URL.createObjectURL(blob);
+      activeTtsUrl = url;
       const audio = new Audio(url);
+      activeTtsAudio = audio;
+      activeTtsResolve = resolve;
 
       // Pipe audio through analyser so the orb reacts to VA speech
       try {
@@ -456,11 +516,26 @@ function speakElevenLabs(text, apiKey, voiceId) {
         console.warn('[NeoTab VA] TTS analyser setup failed:', e);
       }
 
-      audio.onended = () => { URL.revokeObjectURL(url); clearTTSAnalyser(); resolve(); };
-      audio.onerror = () => { URL.revokeObjectURL(url); clearTTSAnalyser(); reject(new Error('Audio playback failed')); };
-      audio.play();
+      audio.onended = () => {
+        URL.revokeObjectURL(url);
+        if (activeTtsUrl === url) activeTtsUrl = null;
+        if (activeTtsAudio === audio) activeTtsAudio = null;
+        if (activeTtsResolve === resolve) activeTtsResolve = null;
+        clearTTSAnalyser();
+        resolve();
+      };
+      audio.onerror = () => {
+        URL.revokeObjectURL(url);
+        if (activeTtsUrl === url) activeTtsUrl = null;
+        if (activeTtsAudio === audio) activeTtsAudio = null;
+        if (activeTtsResolve === resolve) activeTtsResolve = null;
+        clearTTSAnalyser();
+        reject(new Error('Audio playback failed'));
+      };
+      await audio.play();
     } catch (err) {
-      reject(err);
+      if (requestId !== ttsRequestId) resolve();
+      else reject(err);
     }
   });
 }
@@ -543,13 +618,12 @@ function getTimelineLevel(timeline, startTime) {
 // ─── Init ────────────────────────────────────────────────────────────────────
 
 export function initVoiceAssistant(runCommand, setVisualState) {
+  runCommandFn = runCommand;
+  setVisualStateFn = setVisualState;
   if (!('webkitSpeechRecognition' in window)) {
     console.warn('[NeoTab] webkitSpeechRecognition not available');
     return;
   }
-
-  runCommandFn = runCommand;
-  setVisualStateFn = setVisualState;
 
   recognition = new webkitSpeechRecognition();
   recognition.lang = 'en-US';
@@ -557,11 +631,13 @@ export function initVoiceAssistant(runCommand, setVisualState) {
   recognition.interimResults = true;
 
   recognition.onresult = (e) => {
-    if (isSpeaking) return; // ignore mic input while VA is talking
     // Process only the latest result
     const idx = e.resultIndex;
     const result = e.results[idx];
     const transcript = result[0].transcript;
+    // While TTS plays, accept only an explicit stop interruption and ignore
+    // everything else so the assistant doesn't react to its own voice.
+    if (isSpeaking && (!result.isFinal || !/\bstop\b/i.test(transcript))) return;
     if (result.isFinal) {
       console.log('[NeoTab VA] Heard:', transcript);
       showTranscript(transcript.trim()); // final version of what you said, held for reading
@@ -612,7 +688,7 @@ function toggleConversation() {
   }
 }
 
-async function startConversation() {
+async function startConversation(greet = true) {
   if (conversationActive) return;
   conversationActive = true;
   isListening = true;
@@ -625,10 +701,12 @@ async function startConversation() {
   setVisualStateFn('SPAWN');
   showTranscript(`MIC: ${micLabel}`);
 
-  // Greet (in character when Groq is on) then start listening
-  const greeting = await personalityLine('greeting', GREETINGS);
-  if (llmReady()) pushHistory({ role: 'assistant', content: greeting }); // so it won't repeat itself
-  await speak(greeting);
+  // Greet on mic activation; typed chat can activate listening silently.
+  if (greet) {
+    const greeting = await personalityLine('greeting', GREETINGS);
+    if (llmReady()) pushHistory({ role: 'assistant', content: greeting });
+    await speak(greeting);
+  }
   setVisualStateFn('LISTENING');
   try {
     recognition.start();
@@ -648,6 +726,16 @@ function endConversation() {
 
 async function handleUtterance(text) {
   const t = text.toLowerCase().trim();
+  if (text.trim()) appendChatMessage('user', text.trim());
+
+  // Stop only interrupts the current reply; keep the conversation open.
+  if (/\bstop\b/.test(t)) {
+    stopSpeaking();
+    setVisualStateFn('LISTENING');
+    showTranscript('Listening...');
+    try { recognition.start(); } catch { /* already listening */ }
+    return;
+  }
 
   // Check for dismiss phrases — process queued commands and close
   if (isDismiss(t)) {
@@ -753,6 +841,183 @@ async function handleUtterance(text) {
   }
 }
 
+export async function submitAssistantText(text) {
+  const message = text.trim();
+  if (!message) return;
+  if (isSpeaking) stopSpeaking();
+  if (!conversationActive) await startConversation(false);
+  await handleUtterance(message);
+}
+
+function appendChatMessage(role, text) {
+  const list = document.getElementById('va-chat-messages');
+  if (!list) return;
+  const message = document.createElement('article');
+  message.className = `va-chat-message ${role}`;
+  const label = document.createElement('span');
+  label.className = 'va-chat-role';
+  label.textContent = role === 'user' ? 'YOU' : 'NEO';
+  const body = document.createElement('div');
+  body.className = 'va-chat-body';
+  if (role === 'assistant') renderAssistantMessage(body, text);
+  else {
+    const paragraph = document.createElement('p');
+    paragraph.textContent = text;
+    body.appendChild(paragraph);
+  }
+  message.append(label, body);
+  list.appendChild(message);
+  list.scrollTop = list.scrollHeight;
+}
+
+function renderAssistantMessage(container, text) {
+  // Some models put numbered items on one long line; split those into real
+  // list rows before parsing the message blocks.
+  const lines = text.replace(/\r/g, '').replace(/\s+(?=\d+[.)]\s+)/g, '\n').split('\n');
+  let paragraph = [];
+  let list = null;
+  let listType = '';
+
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    const p = document.createElement('p');
+    appendInlineChatText(p, paragraph.join(' '));
+    container.appendChild(p);
+    paragraph = [];
+  };
+  const closeList = () => {
+    list = null;
+    listType = '';
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const line = rawLine.trim();
+    if (line.startsWith('```')) {
+      flushParagraph();
+      closeList();
+      const codeLines = [];
+      while (i + 1 < lines.length) {
+        const next = lines[++i];
+        if (next.trim().startsWith('```')) break;
+        codeLines.push(next);
+      }
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.textContent = codeLines.join('\n');
+      pre.appendChild(code);
+      container.appendChild(pre);
+      continue;
+    }
+    if (!line) {
+      flushParagraph();
+      closeList();
+      continue;
+    }
+
+    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
+      flushParagraph();
+      closeList();
+      const table = document.createElement('table');
+      const headers = line.split('|').map(cell => cell.trim()).filter(Boolean);
+      const head = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      headers.forEach(value => {
+        const th = document.createElement('th');
+        appendInlineChatText(th, value);
+        headRow.appendChild(th);
+      });
+      head.appendChild(headRow);
+      table.appendChild(head);
+      i++;
+      const rows = document.createElement('tbody');
+      while (i + 1 < lines.length && lines[i + 1].includes('|') && lines[i + 1].trim()) {
+        const row = document.createElement('tr');
+        lines[++i].split('|').map(cell => cell.trim()).filter(Boolean).forEach(value => {
+          const td = document.createElement('td');
+          appendInlineChatText(td, value);
+          row.appendChild(td);
+        });
+        rows.appendChild(row);
+      }
+      table.appendChild(rows);
+      container.appendChild(table);
+      continue;
+    }
+
+    const heading = line.match(/^(#{1,3})\s+(.+)/);
+    if (heading) {
+      flushParagraph();
+      closeList();
+      const h = document.createElement(`h${Math.min(heading[1].length + 1, 4)}`);
+      appendInlineChatText(h, heading[2]);
+      container.appendChild(h);
+      continue;
+    }
+
+    const item = line.match(/^(?:([-*+])|(\d+)[.)])\s+(.+)/);
+    if (item) {
+      flushParagraph();
+      const nextType = item[2] ? 'ol' : 'ul';
+      if (!list || listType !== nextType) {
+        closeList();
+        list = document.createElement(nextType);
+        listType = nextType;
+        container.appendChild(list);
+      }
+      const li = document.createElement('li');
+      appendInlineChatText(li, item[3]);
+      list.appendChild(li);
+      continue;
+    }
+
+    closeList();
+    paragraph.push(line);
+  }
+  flushParagraph();
+}
+
+function appendInlineChatText(parent, text) {
+  const tokenPattern = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*]+\*|https?:\/\/[^\s<>]+|www\.[^\s<>]+)/g;
+  let last = 0;
+  for (const match of text.matchAll(tokenPattern)) {
+    parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+    const token = match[0];
+    const markdownLink = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (markdownLink) {
+      appendChatLink(parent, markdownLink[2], markdownLink[1]);
+    } else if (token.startsWith('**') || token.startsWith('__')) {
+      const strong = document.createElement('strong');
+      strong.textContent = token.slice(2, -2);
+      parent.appendChild(strong);
+    } else if (token.startsWith('*')) {
+      const em = document.createElement('em');
+      em.textContent = token.slice(1, -1);
+      parent.appendChild(em);
+    } else if (token.startsWith('`')) {
+      const code = document.createElement('code');
+      code.textContent = token.slice(1, -1);
+      parent.appendChild(code);
+    } else {
+      const cleanUrl = token.replace(/[.,!?;:]+$/, '');
+      const trailing = token.slice(cleanUrl.length);
+      appendChatLink(parent, cleanUrl, cleanUrl);
+      if (trailing) parent.appendChild(document.createTextNode(trailing));
+    }
+    last = match.index + token.length;
+  }
+  parent.appendChild(document.createTextNode(text.slice(last)));
+}
+
+function appendChatLink(parent, href, label) {
+  const link = document.createElement('a');
+  link.href = href.startsWith('www.') ? `https://${href}` : href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = label;
+  parent.appendChild(link);
+}
+
 // True for questions ("did the warriors win", "what's the weather in Tokyo").
 // Polite requests ("can you add milk", "please set a timer") are stripped of
 // their prefix first so they still count as commands.
@@ -768,6 +1033,7 @@ function isDismiss(t) {
 }
 
 async function dismissConversation() {
+  stopSpeaking();
   conversationActive = false;
   isListening = false;
   try { recognition.stop(); } catch { /* already stopped */ }

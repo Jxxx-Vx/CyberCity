@@ -177,6 +177,8 @@ Type `/` in the search bar to see every command:
 
 Click the **🎤 mic** in the bottom-left corner to start talking. Chrome will ask for microphone permission the first time. Say "bye", "that's all" or "thanks" (or click the mic again) to end the conversation.
 
+Use the **conversation layout** button in the top-right toolbar to switch to a compact dashboard beside a chat panel. Type messages and press Enter, or keep using the mic for voice; the chat shares the assistant's conversation and command handling. The layout choice is remembered on this device.
+
 - **Built-in commands work without any setup.** For example: "make it rain", "set a timer for 5 minutes", "add buy milk to my list", "start a pomodoro", "open my notes", "flip a coin".
 - **With Groq turned on,** you can have a real conversation:
   - It remembers the last 30 messages of the current conversation, so follow-up questions work.
