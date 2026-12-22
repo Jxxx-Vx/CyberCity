@@ -139,6 +139,17 @@ The avatar button in the top-left shows your Google profile. Its OAuth client is
 | `clear` | Remove all weather effects |
 
 - `/hover` makes buildings glow under your cursor. `/pan` frees the camera so you can orbit and zoom. `/pause` and `/resume` freeze and restart rendering.
+- `/scene forest` swaps the city for a second scene: a forest river below a waterfall, with sun shafts, clear reflective water, mist and trees that sway in the wind. It opens at night, with moonlight and fireflies. `/weather day`, `night`, `sunrise`, rain, snow and apocalypse mode all work there too. Your choice is remembered, and `/scene city` brings the default city back.
+
+  ![Forest river scene at night](docs/screenshots/forest.jpg)
+
+  ![The same scene at sunrise](docs/screenshots/forest-sunrise.jpg)
+
+- `/scene tokyo` puts you in a narrow Tokyo alley at night: neon signs, paper lanterns, an izakaya and a ramen counter, all mirrored in the wet street. Trains pass at the end of the road, people walk by with umbrellas and holographic koi swim overhead. All the weather commands work here too, including `sunrise`, and `/hover` lights up single signs.
+
+  ![Tokyo alley at night](docs/screenshots/tokyo.jpg)
+
+  ![The same alley at sunrise](docs/screenshots/tokyo-sunrise.jpg)
 
 ### Command center HUD
 
@@ -170,6 +181,7 @@ Type `/` in the search bar to see every command:
 | `/random [max]` | Random number (1–100 by default) |
 | `/coinflip` | Flip a coin |
 | `/hover` · `/pan` · `/pause` · `/resume` | City and camera controls |
+| `/scene <city \| forest \| tokyo>` | Switch the background scene. The city is the default |
 
 ### Voice assistant
 
@@ -337,6 +349,14 @@ Network calls only go to the services each feature needs: Google Suggest (search
 │   ├── main.js              # Startup: boot → city → UI
 │   ├── boot.js              # Boot sequence
 │   ├── city.js              # 3D city, drones, spotlights, hover mode
+│   ├── stage.js             # Renderer shared by the forest and Tokyo: mirror, shadows, bloom, depth of field
+│   ├── stage-shaders.js     # Its shaders
+│   ├── forest.js            # Forest river scene: loading, rendering, light (/scene forest)
+│   ├── forest-world.js      # Its layout: river, terrain, where things grow
+│   ├── forest-shaders.js    # Its shaders: water, foliage, sky, light shafts
+│   ├── tokyo.js             # Tokyo alley scene (/scene tokyo)
+│   ├── tokyo-life.js        # Its people, koi, train, steam and rain
+│   ├── tokyo-shaders.js     # Its shaders: wet ground, signs, windows, neon haze
 │   ├── weather.js           # Rain, snow, lightning, day/night, fog
 │   ├── apocalypse.js        # Meteors and building destruction
 │   ├── hud.js               # Clock, greeting, status panel
@@ -375,6 +395,8 @@ To work on the code, edit the files, reload the extension in `chrome://extension
 ## Credits
 
 - **[SynthCity](https://github.com/jeffbeene/synthcity)** by **Jeff Beene**: an infinite procedural cyberpunk city built with Three.js. NeoTab's city is built on its building models (`assets/models/`) and textures (`assets/textures/`), and on its approach to OBJ buildings with emissive textures and bloom. SynthCity is released under the MIT License, Copyright (c) 2024 Jeff Beene. See [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt).
+- **[Poly Haven](https://polyhaven.com/)**: the scanned trees, plants, rocks and ground materials behind the forest scene (`assets/forest/`), released under CC0. They were reduced, baked and repacked for NeoTab. See [assets/forest/README.md](assets/forest/README.md).
+- **Tokyo scene**: surfaces and props also from Poly Haven (CC0), sign lettering drawn with open Japanese fonts from [Google Fonts](https://fonts.google.com/) (SIL OFL). See [assets/tokyo/README.md](assets/tokyo/README.md).
 - **[Three.js](https://threejs.org/)** r170 (MIT License, Copyright © 2010-2024 three.js authors), bundled in `lib/three/`. See [lib/three/LICENSE](lib/three/LICENSE).
 - **[GSAP](https://gsap.com/)** by GreenSock, bundled in `lib/gsap.min.js` under GSAP's standard no-charge license.
 - **[Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono)** by Carrois Type Design (SIL Open Font License 1.1), in `assets/fonts/`. See [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
@@ -390,6 +412,8 @@ The third-party parts are not covered by that and keep their own licenses:
 | Part | License | Full text |
 |------|---------|-----------|
 | SynthCity building models and textures (`assets/models/`, `assets/textures/`) | MIT, Copyright (c) 2024 Jeff Beene | [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt) |
+| Forest scene assets (`assets/forest/`) | CC0 1.0 (public domain), from Poly Haven | [assets/forest/README.md](assets/forest/README.md) |
+| Tokyo scene assets (`assets/tokyo/`) | CC0 1.0 sources from Poly Haven; the rest made for NeoTab | [assets/tokyo/README.md](assets/tokyo/README.md) |
 | Three.js (`lib/three/`) | MIT, Copyright © 2010-2024 three.js authors | [lib/three/LICENSE](lib/three/LICENSE) |
 | GSAP (`lib/gsap.min.js`) | GSAP standard no-charge license | Header of the file, and [gsap.com/community/standard-license](https://gsap.com/community/standard-license/) |
 | Share Tech Mono font (`assets/fonts/`) | SIL Open Font License 1.1 | [assets/fonts/OFL.txt](assets/fonts/OFL.txt) |

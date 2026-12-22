@@ -3,8 +3,9 @@
 
 import { addTodo } from './todos.js';
 import { toggleVisualizer, isVisualizerActive } from './audio.js';
-import { togglePan, pauseCity, resumeCity, getSceneRefs, toggleHoverMode } from './city.js';
+import { togglePan, pauseCity, resumeCity, getSceneRefs, toggleHoverMode, drawFrame, getSceneName, setScene, SCENES } from './city.js';
 import { setWeather } from './weather.js';
+import { isApocalypseActive } from './apocalypse.js';
 import { pauseHUD, resumeHUD } from './hud.js';
 import { pauseEffects, resumeEffects } from './effects.js';
 import { pauseStocks, resumeStocks } from './stocks.js';
@@ -27,11 +28,12 @@ const COMMANDS = [
   { name: '/qr',         args: '<text>', desc: 'Generate a QR code' },
   { name: '/random',     args: '[max]',  desc: 'Random number (1–max, default 100)' },
   { name: '/resume',     args: '',       desc: 'Resume all animations and rendering' },
+  { name: '/scene',      args: '<name>', desc: 'Switch the background scene', options: SCENES },
   { name: '/shorten',    args: '<url>',  desc: 'Shorten a URL via is.gd' },
   { name: '/timer',      args: '<min>',  desc: 'Start a countdown timer' },
   { name: '/todo',       args: '<text>', desc: 'Add a task to your mission log' },
   { name: '/visualizer', args: '',       desc: 'Toggle audio visualizer' },
-  { name: '/weather',    args: '<mode>', desc: 'Set weather mode', options: ['heavy rain', 'rain', 'snow', 'day', 'night', 'apocalypse', 'apocalypse anarchy', 'clear'] },
+  { name: '/weather',    args: '<mode>', desc: 'Set weather mode', options: ['heavy rain', 'rain', 'snow', 'day', 'night', 'sunrise', 'apocalypse', 'apocalypse anarchy', 'clear'] },
 ];
 
 /**
@@ -108,6 +110,8 @@ export async function executeCommand(raw) {
       return handleNotes();
     case '/weather':
       return handleWeather(args);
+    case '/scene':
+      return handleScene(args);
     case '/color':
       return handleColor(args);
     case '/pause':
@@ -226,6 +230,29 @@ function handleWeather(args) {
   return setWeather(args);
 }
 
+let sceneSwitching = false;
+
+const SCENE_GREETINGS = { city: 'CITY RESTORED', forest: 'WELCOME TO THE FOREST', tokyo: 'YOKOSO — WELCOME TO TOKYO' };
+
+async function handleScene(args) {
+  const name = args.toLowerCase();
+  if (!SCENES.includes(name)) return { action: 'error', message: `USAGE: /scene <${SCENES.join(' | ')}>` };
+  if (name === getSceneName()) return { action: 'success', message: `ALREADY IN ${name === 'tokyo' ? '' : 'THE '}${name.toUpperCase()}` };
+  if (isPaused) return { action: 'error', message: 'RESUME FIRST, THEN SWITCH SCENES' };
+  if (sceneSwitching) return { action: 'error', message: 'STILL SWITCHING SCENES' };
+  sceneSwitching = true;
+  try {
+    if (isApocalypseActive()) setWeather('clear'); // it holds on to the old scene's objects
+    await setScene(name);
+    return { action: 'success', message: SCENE_GREETINGS[name] };
+  } catch (err) {
+    console.error('[NeoTab] Could not switch scenes:', err);
+    return { action: 'error', message: 'COULD NOT SWITCH SCENES' };
+  } finally {
+    sceneSwitching = false;
+  }
+}
+
 function handleColor(args) {
   if (!args) return { action: 'error', message: 'USAGE: /color <#hex or 0xhex>' };
 
@@ -269,7 +296,7 @@ function handlePause() {
   // (preserveDrawingBuffer is off by default, so the buffer is cleared after compositing)
   const { renderer, composer } = getSceneRefs();
   const canvas = renderer.domElement;
-  composer.render();
+  drawFrame();
 
   // Snapshot the canvas, then fully hide it + shrink the GL framebuffer
   // so the GPU releases compositing resources and VRAM

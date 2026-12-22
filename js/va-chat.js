@@ -17,6 +17,8 @@ const LAYOUT_KEY = 'neotab-chat-layout';
 const READ_ALOUD_KEY = 'neotab-chat-read-aloud';
 const GROQ_KEYS_URL = 'https://console.groq.com/keys';
 const SLOW_REPLY_MS = 6000;
+const OPEN_MS = 440;
+const CLOSE_MS = 340;          // the panel hides after this long, see va-chat.css
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, className, text) => {
@@ -38,6 +40,7 @@ let interim = '';
 let stick = true;            // follow new messages unless the user scrolled up
 let cleared = null;          // the last conversation, while "New chat" can be undone
 let slowTimer = null;
+let moves = [];              // running open/close animations
 const drawn = new Map();     // message id -> { node, key }
 
 const isOpen = () => document.body.classList.contains('va-chat-layout');
@@ -84,7 +87,7 @@ export function initChat() {
 
   showPersona();
   render();
-  setOpen(readPref(LAYOUT_KEY));
+  applyLayout(readPref(LAYOUT_KEY)); // no slide: this is part of the dashboard's own reveal
 }
 
 function refreshSettings() {
@@ -96,7 +99,51 @@ function refreshSettings() {
 // ─── Window ─────────────────────────────────────────────────────────────────
 
 function setOpen(open) {
+  document.body.classList.add('va-chat-toggled');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) applyLayout(open);
+  else slideLayout(open);
+}
+
+// Switches the layout at once, then plays everything that moved from where it
+// was on screen to its new place. Only transforms animate, and starting from the
+// current position lets a second click turn the movement around halfway.
+function slideLayout(open) {
+  const center = $('hud-center');
+  const lines = [...center.children];
+  const all = [panel, $('hud-toolbar'), center, $('visualizer-container'), $('va-orb'), ...lines].filter(Boolean);
+  const measure = () => new Map(all.map(node => [node, node.getBoundingClientRect()]));
+
+  const from = measure();
+  moves.forEach(m => m.cancel());
+  moves = [];
+  applyLayout(open);
+  const to = measure();
+
+  const shift = (node) => {
+    const a = from.get(node), b = to.get(node);
+    return { x: a.x - b.x + (a.width - b.width) / 2, y: a.y - b.y + (a.height - b.height) / 2 };
+  };
+  const column = shift(center);
+  for (const node of all) {
+    const a = from.get(node), b = to.get(node);
+    if (!a.width || !a.height || !b.width || !b.height) continue; // not on screen
+    let { x, y } = shift(node);
+    let scale = `${a.width / b.width} ${a.height / b.height}`;
+    if (lines.includes(node)) { x -= column.x; y -= column.y; } // the column carries its lines
+    else if (node === $('hud-toolbar')) { x = a.x - b.x; y = a.y - b.y; scale = '1'; }
+    else if (node === center || node === panel) scale = '1';
+    else if (node.id === 'va-orb') { x += (a.width - b.width) / 2; y += (a.height - b.height) / 2; } // scales around its corner
+    moves.push(node.animate(
+      { translate: [`${x}px ${y}px`, '0px 0px'], scale: [scale, '1'] },
+      { duration: open ? OPEN_MS : CLOSE_MS, easing: 'cubic-bezier(.4, 0, .15, 1)' },
+    ));
+  }
+}
+
+function applyLayout(open) {
+  if (!open && panel.contains(document.activeElement)) document.activeElement.blur();
   document.body.classList.toggle('va-chat-layout', open);
+  panel.inert = !open;
   panel.setAttribute('aria-hidden', String(!open));
   $('va-layout-toggle').setAttribute('aria-pressed', String(open));
   savePref(LAYOUT_KEY, open);

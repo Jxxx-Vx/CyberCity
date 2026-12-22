@@ -61,6 +61,27 @@
   box-shadow: 2px 2px 8px rgba(0, 240, 255, 0.15);
 }
 
+/* The forest is brighter behind the clock, so shade it a little */
+#hud-center::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -90px -160px 40px;
+  background: radial-gradient(closest-side, rgba(4, 8, 14, 0.46), rgba(4, 8, 14, 0.3) 45%, transparent);
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+
+body:is([data-scene="forest"], [data-scene="tokyo"]) #hud-center::before {
+  opacity: 1;
+}
+
+/* Bright signs sit right behind the clock here */
+body[data-scene="tokyo"] #hud-center::before {
+  background: radial-gradient(closest-side, rgba(6, 5, 14, 0.8), rgba(6, 5, 14, 0.62) 50%, transparent);
+}
+
 /* ─── Greeting ─────────────────────────────────────────────────────────────── */
 #hud-greeting {
   font-size: 16px;

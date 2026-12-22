@@ -12,6 +12,8 @@ import { updateAssistant } from './ai-visual.js';
 let renderer, scene, camera, composer, bloomPass, controls;
 let dirLight, ambientLight;
 let clock;
+const classicCity = new THREE.Group(); // everything the other scenes swap out
+const MAX_TILT = Math.PI / 2 - 0.05; // stay above the ground
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const tmpVecC = new THREE.Vector3();
 const textureLoader = new THREE.TextureLoader();
@@ -66,6 +68,8 @@ export async function initCity() {
   camera.position.set(163, 525, 250);
   camera.lookAt(-50, 0, -50);
 
+  scene.add(classicCity);
+
   // Lighting — synthcity night config
   setupLighting();
 
@@ -95,7 +99,7 @@ export async function initCity() {
   controls.minDistance = 100;
   controls.maxDistance = 1500;
   controls.minPolarAngle = 0.1;
-  controls.maxPolarAngle = Math.PI / 2 - 0.05;
+  controls.maxPolarAngle = MAX_TILT;
   controls.enablePan = true;
   controls.screenSpacePanning = true;
   controls.mouseButtons = {
@@ -111,6 +115,11 @@ export async function initCity() {
 
   // Render one warm-up frame to pre-compile shaders (hidden behind boot screen)
   composer.render();
+
+  const saved = localStorage.getItem(SCENE_KEY);
+  if (Object.hasOwn(OTHER_SCENES, saved)) {
+    try { await switchScene(saved); } catch (err) { console.warn('[NeoTab] Could not open the saved scene:', err); }
+  }
 }
 
 export function startRendering() {
@@ -125,10 +134,10 @@ function setupLighting() {
   // Synthcity night: sun = dim purple, ambient = dark blue
   dirLight = new THREE.DirectionalLight(0x8b79ff, 0.1);
   dirLight.position.set(1, 0.5, 0.25);
-  scene.add(dirLight);
+  classicCity.add(dirLight);
 
   ambientLight = new THREE.AmbientLight(0x1b2c80, .5);
-  scene.add(ambientLight);
+  classicCity.add(ambientLight);
 
   // City glow lights — placed across visible area (camera at 163,525,250 → lookAt -50,0,-50)
   const lightPositions = [
@@ -160,7 +169,7 @@ function setupLighting() {
     light.userData.radius = 30 + Math.random() * 40;
     light.userData.speed = 0.08 + Math.random() * 0.06;
     light.userData.phase = Math.random() * Math.PI * 2;
-    scene.add(light);
+    classicCity.add(light);
     pointLights.push(light);
   }
 }
@@ -239,7 +248,7 @@ function generateCity() {
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, -1, -100);
-  scene.add(ground);
+  classicCity.add(ground);
 
   const blockSize = 128;
   const roadWidth = 24;
@@ -303,7 +312,7 @@ function placeBuilding(modelName, x, z, scaleY, rotationDeg) {
   mesh.scale.set(scaleY, scaleY, scaleY);
   mesh.rotation.y = (rotationDeg * Math.PI) / 180;
   mesh.userData.isBuilding = true;
-  scene.add(mesh);
+  classicCity.add(mesh);
   cityBuildings.push(mesh);
 
   // Spotlight beam — higher chance near camera's view center (-50, -50)
@@ -356,7 +365,7 @@ function addSpotlight(x, y, z) {
 
   // Position at building top — rotation now pivots from the base
   beam.position.set(x, y, z);
-  scene.add(beam);
+  classicCity.add(beam);
 
   // Add a visible source glow at the beam origin.
   const sourceGlow = new THREE.Mesh(
@@ -371,7 +380,7 @@ function addSpotlight(x, y, z) {
     })
   );
   sourceGlow.position.set(x, y + 2, z);
-  scene.add(sourceGlow);
+  classicCity.add(sourceGlow);
 
   const yawSpeedVal = rand(0.4, 0.7);
   const yawSweepVal = rand(0.2, 0.9);
@@ -419,7 +428,7 @@ function addDroneTraffic(count) {
     );
     drone.add(light);
 
-    scene.add(drone);
+    classicCity.add(drone);
 
     droneTraffic.push({
       group: drone,
@@ -520,8 +529,18 @@ function animate(now) {
   if (now - lastFrameTime < fpsInterval) return;
   lastFrameTime = now;
   renderedFrames++;
-  const dt = clock.getDelta();
+  renderFrame(clock.getDelta());
+}
+
+export function renderFrame(dt) {
   controls.update();
+  if (world) {
+    updateWeather(dt);
+    updateAssistant(dt);
+    world.update(dt, { scene, materials, bloomPass });
+    drawFrame();
+    return;
+  }
   updateAmbientLife(clock.elapsedTime);
 
   // Orbit point lights slowly around their center positions
@@ -538,6 +557,90 @@ function animate(now) {
   composer.render();
 }
 
+// Draw the scene as it is now, without moving anything
+export function drawFrame() {
+  if (!world) { composer.render(); return; }
+
+  // A slow drift keeps the view alive. Applied only while drawing, so camera
+  // shake and /pan keep working from the real position.
+  const t = clock.elapsedTime;
+  tmpVecC.copy(camera.position);
+  if (!controls.enabled) {
+    camera.position.x += Math.sin(t * 0.11) * 2.6;
+    camera.position.y += Math.sin(t * 0.17 + 1) * 0.7;
+  }
+  world.draw(scene, camera, controls.enabled);
+  camera.position.copy(tmpVecC);
+}
+
+// ─── Other scenes ────────────────────────────────────────────────────────────
+
+const SCENE_KEY = 'neotab-scene';
+// Loaded only when used. Each returns { buildings, update, draw, stats, highlight, dispose }.
+const OTHER_SCENES = {
+  forest: async () => { const m = await import('./forest.js'); return { create: m.createForest, view: m.VIEW }; },
+  tokyo: async () => { const m = await import('./tokyo.js'); return { create: m.createTokyo, view: m.VIEW }; },
+};
+export const SCENES = ['city', ...Object.keys(OTHER_SCENES)]; // the first is the default
+let world = null;       // the scene shown instead of the city
+let sceneName = 'city';
+let classicView = null; // camera to return to
+
+export const getSceneName = () => sceneName;
+export const getSceneStats = () => world?.stats();
+
+// Swap scenes behind a short fade. The choice is remembered for new tabs.
+export async function setScene(name) {
+  const canvas = renderer.domElement;
+  const fade = (opacity) => new Promise(done => {
+    if (typeof gsap === 'undefined') { canvas.style.opacity = opacity; done(); return; }
+    gsap.to(canvas, { opacity, duration: 0.35, ease: 'power1.inOut', onComplete: done });
+  });
+  await fade(0);
+  try {
+    await switchScene(name);
+    localStorage.setItem(SCENE_KEY, name);
+  } finally {
+    await fade(1);
+  }
+}
+
+async function switchScene(name) {
+  if (hoverActive) toggleHoverMode();
+  if (world) {
+    world.dispose();
+    world = null;
+  }
+  try {
+    if (name !== 'city') {
+      const { create, view } = await OTHER_SCENES[name]();
+      world = await create(renderer);
+      classicView ??= { position: camera.position.clone(), target: controls.target.clone(), fov: camera.fov };
+      setView(view);
+    } else if (classicView) {
+      setView(classicView);
+      classicView = null;
+    }
+    sceneName = name;
+    document.body.dataset.scene = name;
+    classicCity.visible = classicCity.matrixWorldAutoUpdate = !world;
+    world?.update(0, { scene, materials, bloomPass });
+    drawFrame();
+  } catch (err) {
+    if (name !== 'city') await switchScene('city'); // never leave a broken scene running
+    throw err;
+  }
+}
+
+function setView({ position, target, fov, lookUp = false }) {
+  controls.maxPolarAngle = lookUp ? Math.PI * 0.8 : MAX_TILT;
+  camera.position.copy(position);
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+  controls.target.copy(target);
+  controls.update();
+}
+
 function onResize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -548,7 +651,7 @@ function onResize() {
 }
 
 export function getSceneRefs() {
-  return { renderer, scene, camera, composer, bloomPass, materials, spotlights, pointLights, controls, dirLight, ambientLight, cityBuildings };
+  return { renderer, scene, camera, composer, bloomPass, materials, spotlights, pointLights, controls, dirLight, ambientLight, cityBuildings: world ? world.buildings : cityBuildings };
 }
 
 export function togglePan() {
@@ -586,7 +689,7 @@ function onHoverMove(e) {
   hoverMouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
   hoverRaycaster.setFromCamera(hoverMouse, camera);
 
-  const hits = hoverRaycaster.intersectObjects(cityBuildings, true);
+  const hits = hoverRaycaster.intersectObjects(world ? world.buildings.filter(b => b.visible) : cityBuildings, true);
   // Walk up to the building root (direct child of scene with isBuilding)
   let hitBuilding = null;
   let hitChild = null;
@@ -613,6 +716,8 @@ function onHoverMove(e) {
     hoveredMesh = null;
     hoveredOrigMat = null;
   }
+
+  world?.highlight(hitBuilding);
 
   // Highlight new building
   if (hitBuilding) {
@@ -641,6 +746,7 @@ export function toggleHoverMode() {
     bloomPass.strength = Math.max(0, preHoverBloom - HOVER_BLOOM_DIM);
   } else {
     canvas?.removeEventListener('mousemove', onHoverMove);
+    world?.highlight(null);
     // Restore bloom
     if (preHoverBloom !== null) {
       bloomPass.strength = preHoverBloom;

@@ -2,15 +2,16 @@
 // Controlled via /weather command
 
 import * as THREE from '../lib/three/three.module.min.js';
-import { getSceneRefs } from './city.js';
+import { getSceneRefs, getSceneName } from './city.js';
 import { startApocalypse, stopApocalypse, updateApocalypse } from './apocalypse.js';
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
 let precipitation = null;  // 'heavy-rain' | 'light-rain' | 'snow' | null
 let timeOfDay = 'night';   // 'day' | 'night'
+let sunrise = false;       // not in the city: morning light instead of night
 
-export function getCurrentWeather() { return { precipitation, timeOfDay }; }
+export function getCurrentWeather() { return { precipitation, timeOfDay, sunrise }; }
 let scene = null;
 let camera = null;
 
@@ -822,7 +823,7 @@ export function updateWeather(dt) {
 
 /**
  * Set weather mode. Called by /weather command.
- * @param {string} mode - 'heavy rain' | 'light rain' | 'rain' | 'snow' | 'day' | 'night' | 'clear'
+ * @param {string} mode - 'heavy rain' | 'light rain' | 'rain' | 'snow' | 'day' | 'night' | 'sunrise' | 'clear'
  * @returns {{ action: string, message: string }}
  */
 export function setWeather(mode) {
@@ -861,13 +862,23 @@ export function setWeather(mode) {
       stopApocalypse();
       stopLightning();
       transitionToDay();
+      sunrise = false;
       return { action: 'success', message: 'DAY MODE ENGAGED' };
 
     case 'night':
       stopApocalypse();
       stopLightning();
       transitionToNight();
+      sunrise = false;
       return { action: 'success', message: 'NIGHT MODE RESTORED' };
+
+    case 'sunrise':
+      if (getSceneName() === 'city') return { action: 'error', message: 'THE CITY HAS NO SUNRISE — TRY /scene tokyo OR /scene forest' };
+      stopApocalypse();
+      stopLightning();
+      transitionToNight(); // the shared scene settings the sunrise is based on
+      sunrise = true;
+      return { action: 'success', message: 'SUNRISE ENGAGED' };
 
     case 'apocalypse':
       removeRain();

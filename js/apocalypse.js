@@ -122,6 +122,8 @@ export function startApocalypse(options = {}) {
   gsap.to(refs.bloomPass, { strength: 7, duration: 3 });
 }
 
+export const isApocalypseActive = () => active;
+
 export function stopApocalypse() {
   if (!active) return;
   active = false;
@@ -350,7 +352,7 @@ function triggerImpact(x, z, size) {
   flash.position.set(x, 30, z);
   scene.add(flash);
   gsap.to(flash, { intensity: 0, duration: 0.6 + size * 0.3, onComplete: () => {
-    scene.remove(flash);
+    flash.removeFromParent();
     flash.dispose();
   }});
 
@@ -394,6 +396,8 @@ function destroyBuildings(impactX, impactZ, radius, maxCount) {
 
     building.visible = false;
     building.userData.destroyed = true;
+    const { color, size: chunk = 1 } = building.userData.debris || {}; // e.g. splintered trees
+    if (color !== undefined) mat.color.set(color);
 
     for (let i = 0; i < DEBRIS_PER_BUILDING; i++) {
       const sx = 2 + Math.random() * (size.x * 0.15);
@@ -401,7 +405,7 @@ function destroyBuildings(impactX, impactZ, radius, maxCount) {
       const sz = 2 + Math.random() * (size.z * 0.15);
 
       const mesh = new THREE.Mesh(debrisGeo, mat);
-      mesh.scale.set(sx, sy, sz);
+      mesh.scale.set(sx, sy, sz).multiplyScalar(chunk);
 
       const px = center.x + (Math.random() - 0.5) * size.x * 0.8;
       const py = center.y * Math.random() * 0.8 + 2;
