@@ -198,6 +198,7 @@ function buildBoltMesh(startX, startY, startZ, endY, segments, spread, material)
 }
 
 function triggerLightningStrike(targetX, targetZ) {
+  if (getSceneName() === 'earth') return;  // seen from space: that scene has storms of its own, without the flashes
   const refs = getSceneRefs();
   const flashEl = document.getElementById('lightning-flash');
   if (!scene || !camera) return;
@@ -873,7 +874,7 @@ export function setWeather(mode) {
       return { action: 'success', message: 'NIGHT MODE RESTORED' };
 
     case 'sunrise':
-      if (getSceneName() === 'city') return { action: 'error', message: 'THE CITY HAS NO SUNRISE — TRY /scene tokyo OR /scene forest' };
+      if (getSceneName() === 'city') return { action: 'error', message: 'THE CITY HAS NO SUNRISE — TRY /scene earth, forest OR tokyo' };
       stopApocalypse();
       stopLightning();
       transitionToNight(); // the shared scene settings the sunrise is based on

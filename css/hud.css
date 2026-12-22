@@ -73,12 +73,12 @@
   pointer-events: none;
 }
 
-body:is([data-scene="forest"], [data-scene="tokyo"]) #hud-center::before {
+body:is([data-scene="earth"], [data-scene="forest"], [data-scene="tokyo"]) #hud-center::before {
   opacity: 1;
 }
 
-/* Bright signs sit right behind the clock here */
-body[data-scene="tokyo"] #hud-center::before {
+/* Bright signs, or the lit Earth, sit right behind the clock here */
+body:is([data-scene="earth"], [data-scene="tokyo"]) #hud-center::before {
   background: radial-gradient(closest-side, rgba(6, 5, 14, 0.8), rgba(6, 5, 14, 0.62) 50%, transparent);
 }
 

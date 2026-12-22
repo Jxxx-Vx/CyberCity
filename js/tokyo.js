@@ -22,6 +22,7 @@ export const VIEW = {
   target: new THREE.Vector3(0.05, 3.45, -20).multiplyScalar(UNITS),
   fov: 52,
   lookUp: true,
+  subject: { x: -0.04, width: 0.94, height: 0.62 },     // down the alley, with both sides
 };
 
 // ─── Light through the day ──────────────────────────────────────────────────

@@ -138,7 +138,7 @@ The avatar button in the top-left shows your Google profile. Its OAuth client is
 | `apocalypse anarchy` | Click to drop meteors yourself |
 | `clear` | Remove all weather effects |
 
-- `/hover` makes buildings glow under your cursor. `/pan` frees the camera so you can orbit and zoom. `/pause` and `/resume` freeze and restart rendering.
+- `/hover` makes buildings glow under your cursor. `/pan` frees the camera so you can orbit and zoom, or spin the globe by hand in the Earth scene. `/pause` and `/resume` freeze and restart rendering.
 - `/scene forest` swaps the city for a second scene: a forest river below a waterfall, with sun shafts, clear reflective water, mist and trees that sway in the wind. It opens at night, with moonlight and fireflies. `/weather day`, `night`, `sunrise`, rain, snow and apocalypse mode all work there too. Your choice is remembered, and `/scene city` brings the default city back.
 
   ![Forest river scene at night](docs/screenshots/forest.jpg)
@@ -150,6 +150,14 @@ The avatar button in the top-left shows your Google profile. Its OAuth client is
   ![Tokyo alley at night](docs/screenshots/tokyo.jpg)
 
   ![The same alley at sunrise](docs/screenshots/tokyo-sunrise.jpg)
+
+- `/scene earth` shows the whole Earth from space, slowly turning, with nothing else in the way. At night a thin sunlit crescent frames the city lights, with auroras near the poles and the Moon and Milky Way behind. Type `/pan` and drag to spin the globe any way you like, and scroll to zoom. `/weather day` lights the full globe and `/weather sunrise` brings the Sun up over the edge. Rain becomes storms and shooting stars, snow becomes drifting ice crystals, and in apocalypse mode impacts spread across the planet. Each visit starts over a different part of the world.
+
+  ![The Earth at night](docs/screenshots/earth.jpg)
+
+  ![The Sun coming up over the edge of the Earth](docs/screenshots/earth-sunrise.jpg)
+
+- `/scene random` picks a scene other than the one you are in. You can also ask the assistant: "take me to Tokyo", "go to space and make it snow".
 
 ### Command center HUD
 
@@ -181,7 +189,7 @@ Type `/` in the search bar to see every command:
 | `/random [max]` | Random number (1–100 by default) |
 | `/coinflip` | Flip a coin |
 | `/hover` · `/pan` · `/pause` · `/resume` | City and camera controls |
-| `/scene <city \| forest \| tokyo>` | Switch the background scene. The city is the default |
+| `/scene <city \| earth \| forest \| tokyo \| random>` | Switch the background scene. The city is the default |
 
 ### Voice assistant
 
@@ -349,8 +357,12 @@ Network calls only go to the services each feature needs: Google Suggest (search
 │   ├── main.js              # Startup: boot → city → UI
 │   ├── boot.js              # Boot sequence
 │   ├── city.js              # 3D city, drones, spotlights, hover mode
-│   ├── stage.js             # Renderer shared by the forest and Tokyo: mirror, shadows, bloom, depth of field
+│   ├── stage.js             # Renderer shared by the scenes below: mirror, shadows, bloom, depth of field
 │   ├── stage-shaders.js     # Its shaders
+│   ├── stage-assets.js      # Loading of packed meshes and textures
+│   ├── earth.js             # The Earth from space (/scene earth)
+│   ├── earth-space.js       # Its stars, aurora, meteors and ice
+│   ├── earth-shaders.js     # Its shaders: ground, clouds, air, city lights, Moon and Sun
 │   ├── forest.js            # Forest river scene: loading, rendering, light (/scene forest)
 │   ├── forest-world.js      # Its layout: river, terrain, where things grow
 │   ├── forest-shaders.js    # Its shaders: water, foliage, sky, light shafts
@@ -397,6 +409,7 @@ To work on the code, edit the files, reload the extension in `chrome://extension
 - **[SynthCity](https://github.com/jeffbeene/synthcity)** by **Jeff Beene**: an infinite procedural cyberpunk city built with Three.js. NeoTab's city is built on its building models (`assets/models/`) and textures (`assets/textures/`), and on its approach to OBJ buildings with emissive textures and bloom. SynthCity is released under the MIT License, Copyright (c) 2024 Jeff Beene. See [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt).
 - **[Poly Haven](https://polyhaven.com/)**: the scanned trees, plants, rocks and ground materials behind the forest scene (`assets/forest/`), released under CC0. They were reduced, baked and repacked for NeoTab. See [assets/forest/README.md](assets/forest/README.md).
 - **Tokyo scene**: surfaces and props also from Poly Haven (CC0), sign lettering drawn with open Japanese fonts from [Google Fonts](https://fonts.google.com/) (SIL OFL). See [assets/tokyo/README.md](assets/tokyo/README.md).
+- **Earth scene**: Earth, city lights, clouds, Moon and Milky Way from **[NASA](https://www.nasa.gov/)** imagery (Blue Marble, Black Marble, GIBS and the Scientific Visualization Studio), and terrain heights from **[NOAA](https://www.ncei.noaa.gov/)**. Neither endorses NeoTab. See [assets/earth/README.md](assets/earth/README.md).
 - **[Three.js](https://threejs.org/)** r170 (MIT License, Copyright © 2010-2024 three.js authors), bundled in `lib/three/`. See [lib/three/LICENSE](lib/three/LICENSE).
 - **[GSAP](https://gsap.com/)** by GreenSock, bundled in `lib/gsap.min.js` under GSAP's standard no-charge license.
 - **[Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono)** by Carrois Type Design (SIL Open Font License 1.1), in `assets/fonts/`. See [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
@@ -412,6 +425,7 @@ The third-party parts are not covered by that and keep their own licenses:
 | Part | License | Full text |
 |------|---------|-----------|
 | SynthCity building models and textures (`assets/models/`, `assets/textures/`) | MIT, Copyright (c) 2024 Jeff Beene | [assets/LICENSE-synthcity.txt](assets/LICENSE-synthcity.txt) |
+| Earth scene assets (`assets/earth/`) | NASA imagery and NOAA terrain data, generally free of copyright; the rest made for NeoTab | [assets/earth/README.md](assets/earth/README.md) |
 | Forest scene assets (`assets/forest/`) | CC0 1.0 (public domain), from Poly Haven | [assets/forest/README.md](assets/forest/README.md) |
 | Tokyo scene assets (`assets/tokyo/`) | CC0 1.0 sources from Poly Haven; the rest made for NeoTab | [assets/tokyo/README.md](assets/tokyo/README.md) |
 | Three.js (`lib/three/`) | MIT, Copyright © 2010-2024 three.js authors | [lib/three/LICENSE](lib/three/LICENSE) |

@@ -147,6 +147,7 @@ function applyLayout(open) {
   panel.setAttribute('aria-hidden', String(!open));
   $('va-layout-toggle').setAttribute('aria-pressed', String(open));
   savePref(LAYOUT_KEY, open);
+  window.dispatchEvent(new Event('chat-layout')); // the scene moves over to the free part of the screen
   if (!open) return;
   resizeInput();
   scrollToEnd();

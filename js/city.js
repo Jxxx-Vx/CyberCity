@@ -112,6 +112,9 @@ export async function initCity() {
 
   // Events
   window.addEventListener('resize', onResize);
+  window.addEventListener('chat-layout', () => reframe());
+
+  reframe({ glide: false }); // the chat may already be open
 
   // Render one warm-up frame to pre-compile shaders (hidden behind boot screen)
   composer.render();
@@ -533,6 +536,7 @@ function animate(now) {
 }
 
 export function renderFrame(dt) {
+  updateFraming();
   controls.update();
   if (world) {
     updateWeather(dt);
@@ -578,6 +582,7 @@ export function drawFrame() {
 const SCENE_KEY = 'neotab-scene';
 // Loaded only when used. Each returns { buildings, update, draw, stats, highlight, dispose }.
 const OTHER_SCENES = {
+  earth: async () => { const m = await import('./earth.js'); return { create: m.createEarth, view: m.VIEW }; },
   forest: async () => { const m = await import('./forest.js'); return { create: m.createForest, view: m.VIEW }; },
   tokyo: async () => { const m = await import('./tokyo.js'); return { create: m.createTokyo, view: m.VIEW }; },
 };
@@ -599,6 +604,7 @@ export async function setScene(name) {
   await fade(0);
   try {
     await switchScene(name);
+    world?.arrive?.();
     localStorage.setItem(SCENE_KEY, name);
   } finally {
     await fade(1);
@@ -621,6 +627,7 @@ async function switchScene(name) {
       setView(classicView);
       classicView = null;
     }
+    controls.enableRotate = controls.enablePan = controls.enableZoom = !world?.ownDrag;   // it handles dragging itself
     sceneName = name;
     document.body.dataset.scene = name;
     classicCity.visible = classicCity.matrixWorldAutoUpdate = !world;
@@ -632,7 +639,51 @@ async function switchScene(name) {
   }
 }
 
-function setView({ position, target, fov, lookUp = false }) {
+// ─── Room for the chat window ────────────────────────────────────────────────
+
+// The chat covers part of the screen, so the picture is moved to the part that's
+// left, and made smaller where its subject wouldn't fit. A view's `subject` is what
+// has to stay visible: its middle and size, in picture heights from the centre.
+const FRAMING_MS = 420;
+const WHOLE = { x: 0.5, y: 0.5, scale: 1 };      // where the middle of the picture goes, and its size
+let framing = { ...WHOLE }, framingFrom = WHOLE, framingTo = WHOLE, framingStart = 0;
+let subject = null;
+
+function wantedFraming() {
+  const panel = document.getElementById('va-chat-panel');
+  if (!panel || !document.body.classList.contains('va-chat-layout')) return WHOLE;
+  const w = window.innerWidth, h = window.innerHeight;
+  const below = panel.offsetWidth >= w;          // on narrow screens it sits at the bottom
+  const freeW = below ? w : w - panel.offsetWidth, freeH = below ? h - panel.offsetHeight : h;
+  if (freeW < 80 || freeH < 80) return WHOLE;
+  const { x = 0, y = 0, width = 0, height = 0 } = subject ?? {};
+  const scale = Math.min(1, width ? freeW / (width * h) : 1, height ? freeH / (height * h) : 1);
+  return { x: (freeW / 2 - x * h * scale) / w, y: (freeH / 2 + y * h * scale) / h, scale };
+}
+
+function reframe({ glide = true } = {}) {
+  framingFrom = { ...framing };
+  framingTo = wantedFraming();
+  const still = !glide || !rafId || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  framingStart = still ? -Infinity : performance.now();
+  if (!still) return;
+  updateFraming();
+  if (!rafId && composer) drawFrame();           // paused: show it anyway
+}
+
+function updateFraming() {
+  if (!framingStart) return;
+  const t = Math.min((performance.now() - framingStart) / FRAMING_MS, 1), k = t * t * (3 - 2 * t);
+  for (const key of ['x', 'y', 'scale']) framing[key] = framingFrom[key] + (framingTo[key] - framingFrom[key]) * k;
+  if (t === 1) framingStart = 0;
+  if (t === 1 && framingTo === WHOLE) { camera.clearViewOffset(); return; }
+  const w = window.innerWidth, h = window.innerHeight, { x, y, scale } = framing;
+  camera.setViewOffset(w, h, w / 2 - x * w / scale, h / 2 - y * h / scale, w / scale, h / scale);
+}
+
+function setView({ position, target, fov, lookUp = false, subject: main = null }) {
+  subject = main;
+  reframe({ glide: false });
   controls.maxPolarAngle = lookUp ? Math.PI * 0.8 : MAX_TILT;
   camera.position.copy(position);
   camera.fov = fov;
@@ -648,6 +699,7 @@ function onResize() {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
+  reframe({ glide: false });
 }
 
 export function getSceneRefs() {

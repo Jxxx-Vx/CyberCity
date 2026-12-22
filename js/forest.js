@@ -17,6 +17,7 @@ export const VIEW = {
   position: World.EYE.clone().multiplyScalar(UNITS),
   target: new THREE.Vector3(0.4, 0.2, -56).multiplyScalar(UNITS),
   fov: 47,
+  subject: { x: 0.04, width: 0.96, height: 0.62 },      // from the moon to the waterfall
 };
 
 // ─── Light through the day ──────────────────────────────────────────────────

@@ -10,6 +10,7 @@
 import { getSetting } from './settings.js';
 import { findCustomPersonality, personaName } from './personalities.js';
 import { getCurrentWeather } from './weather.js';
+import { getSceneName } from './city.js';
 import { getTimerState, cancelTimer } from './commands.js';
 import { isVisualizerActive } from './audio.js';
 import { addTab, switchTab, getTabList } from './notes.js';
@@ -147,7 +148,8 @@ DASHBOARD COMMANDS — you can control the dashboard. Decide what the user wants
 Words like "night", "rain", "focus" or "notes" inside a question are NOT commands. "Did the Warriors win last night?" is a question about basketball, not a request to set the weather to night. "Is it going to rain tomorrow?" is a question about real weather, not the dashboard.
 
 Available commands (use these exact forms, one CMD line per action, at most 3):
-/weather <heavy rain | rain | snow | clear | day | night | apocalypse | apocalypse anarchy> — change the 3D scene's weather/time
+/weather <heavy rain | rain | snow | clear | day | night | sunrise | apocalypse | apocalypse anarchy> — change the 3D scene's weather/time (sunrise works in every scene except the city)
+/scene <city | earth | forest | tokyo | random> — switch the 3D background: the cyberpunk city, the whole Earth seen from space, a forest river, or a Tokyo alley
 /todo <task> — add a todo item
 /timer <minutes> — countdown timer
 /canceltimer — cancel the running timer or focus session
@@ -165,7 +167,7 @@ CMD: /weather snow
 CMD: /todo Call mom`;
 
 // Commands the LLM may trigger via "CMD:" lines
-const LLM_COMMANDS = ['/weather', '/todo', '/timer', '/canceltimer', '/pomodoro', '/pause', '/resume', '/notes', '/switchtab', '/coinflip', '/visualizer'];
+const LLM_COMMANDS = ['/weather', '/scene', '/todo', '/timer', '/canceltimer', '/pomodoro', '/pause', '/resume', '/notes', '/switchtab', '/coinflip', '/visualizer'];
 
 // Split an LLM reply into the text to show and validated commands
 function parseLLMReply(reply) {
@@ -227,6 +229,7 @@ function getDashboardState() {
   const mode = weather.precipitation
     ? `${weather.precipitation}, ${weather.timeOfDay}`
     : weather.timeOfDay;
+  lines.push(`Scene: ${getSceneName()}`);
   lines.push(`Weather: ${mode}`);
   if (timer.active) {
     const mins = Math.ceil(timer.remaining / 60);
@@ -1086,7 +1089,7 @@ async function runIntent(intent, voice) {
     const tab = findTab(intent.tabTarget);
     await deliver(tab ? `Switched to ${tab.name}.` : "Couldn't find that tab.", [`/switchtab ${intent.tabTarget}`], voice);
   } else {
-    await deliver(`Got it. ${buildResponse(intent)}.`, [intent.command], voice);
+    await deliver(`Got it. ${buildResponse(intent)}.`, [intent.command, intent.also].filter(Boolean), voice);
   }
 }
 
@@ -1159,6 +1162,11 @@ function showTranscript(text) {
 
 // ─── Response Generation ─────────────────────────────────────────────────────
 
+const SCENE_REPLIES = {
+  city: 'Heading back to the city', earth: 'Here is the Earth', forest: 'Off to the forest',
+  tokyo: 'Taking you to Tokyo', random: 'Taking you somewhere else',
+};
+
 function buildResponse(intent) {
   const cmd = intent.command;
 
@@ -1166,6 +1174,7 @@ function buildResponse(intent) {
     const mode = cmd.replace('/weather ', '');
     return `Setting weather to ${mode}`;
   }
+  if (cmd.startsWith('/scene ')) return SCENE_REPLIES[cmd.slice(7)];
   if (cmd.startsWith('/todo ')) {
     const item = cmd.replace('/todo ', '');
     return `Added ${item} to your to-do list`;
@@ -1348,14 +1357,41 @@ function formatTodoItem(raw) {
 
 // ─── Intent Parser ───────────────────────────────────────────────────────────
 
+// "take me to Tokyo", "fly to outer space", "forest scene", "surprise me with a new scene".
+// The place has to end the sentence, so "go to Tokyo prices" or "show me forest fires" don't count.
+const SCENE_NAMES = {
+  tokyo: 'tokyo', earth: '(?:planet )?earth|planet|(?:outer )?space|orbit', forest: 'forest|woods',
+  city: '(?:cyber ?|cyberpunk |synth ?|main |default )?city',
+};
+const SCENE_GO = '(?:take (?:me|us)|bring (?:me|us)|go|let\'?s go|switch|change|move|fly|travel|head|show me|put (?:me|us)|set)';
+const SCENE_FILL = '(?: (?:back|over|up|out|to|into|in|on|the|a|an|scene|background|it))*';
+
+function parseScene(text) {
+  const t = text.replace(/[.,!?]/g, '').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:(?:hey|ok|okay|please|now|can you|could you|would you|will you|i want to|i wanna|i'd like to) )+/, '')
+    .replace(/(?: (?:please|now|again|for me|instead))+$/, '');
+  if (new RegExp(`^(?:${SCENE_GO}${SCENE_FILL} )?(?:a |the )?(?:random|different|another|new) (?:scene|background)$`).test(t)
+    || /^(?:change|switch) (?:the )?(?:scene|background)$/.test(t) || /^surprise me with (?:a|another) (?:new |random |different )?(?:scene|background)$/.test(t)) return 'random';
+  for (const [scene, names] of Object.entries(SCENE_NAMES)) {
+    if (new RegExp(`^(?:${SCENE_GO}${SCENE_FILL} (?:${names})(?: scene| background)?|(?:the )?(?:${names}) (?:scene|background))$`).test(t)) return scene;
+  }
+  return null;
+}
+
 function parseIntent(text) {
   const t = text.toLowerCase().trim();
+
+  const scene = parseScene(t);
+  if (scene) return { command: `/scene ${scene}` };
+  const both = t.match(/^(.+?),? (?:and then|and|then) (.+)$/); // "take me to Tokyo and make it rain"
+  const first = both && parseScene(both[1]), second = first && parseIntent(both[2]);
+  if (second?.command.startsWith('/weather ')) return { command: `/scene ${first}`, also: second.command };
 
   // Weather — check multi-word modes first
   // Only fire when it sounds like a weather request: a short phrase ("night",
   // "heavy rain please") or a cue word ("make it night", "switch to snow").
   // Stops sentences like "I watched the game last night" from changing the scene.
-  const weatherModes = ['heavy rain', 'light rain', 'apocalypse anarchy', 'apocalypse', 'rain', 'snow', 'clear', 'night', 'day'];
+  const weatherModes = ['heavy rain', 'light rain', 'apocalypse anarchy', 'apocalypse', 'rain', 'snow', 'clear', 'sunrise', 'night', 'day'];
   const weatherCue = /\b(weather|make it|set|switch|change|turn|mode|scene|sky)\b/;
   const isShort = t.split(/\s+/).length <= 3;
   for (const mode of weatherModes) {

@@ -22,13 +22,13 @@ const COMMANDS = [
   { name: '/color',      args: '<hex>',  desc: 'Preview a color (#hex or 0xhex)' },
   { name: '/hover',      args: '',       desc: 'Toggle building hover glow effect' },
   { name: '/notes',      args: '',       desc: 'Open / close the scratchpad' },
-  { name: '/pan',        args: '',       desc: 'Toggle camera controls (orbit/zoom/pan)' },
+  { name: '/pan',        args: '',       desc: 'Toggle camera controls (orbit/zoom/pan), or spin the Earth by hand' },
   { name: '/pause',      args: '',       desc: 'Freeze all animations and rendering' },
   { name: '/pomodoro',   args: '[min]',  desc: 'Start a focus session (default 25m)' },
   { name: '/qr',         args: '<text>', desc: 'Generate a QR code' },
   { name: '/random',     args: '[max]',  desc: 'Random number (1–max, default 100)' },
   { name: '/resume',     args: '',       desc: 'Resume all animations and rendering' },
-  { name: '/scene',      args: '<name>', desc: 'Switch the background scene', options: SCENES },
+  { name: '/scene',      args: '<name>', desc: 'Switch the background scene', options: [...SCENES, 'random'] },
   { name: '/shorten',    args: '<url>',  desc: 'Shorten a URL via is.gd' },
   { name: '/timer',      args: '<min>',  desc: 'Start a countdown timer' },
   { name: '/todo',       args: '<text>', desc: 'Add a task to your mission log' },
@@ -212,6 +212,7 @@ async function handleVisualizer(args) {
 
 function handlePan() {
   const enabled = togglePan();
+  if (getSceneName() === 'earth') return { action: 'success', message: enabled ? 'DRAG TO SPIN THE EARTH' : 'EARTH LOCKED IN PLACE' };
   return { action: 'success', message: enabled ? 'CAMERA UNLOCKED' : 'CAMERA LOCKED' };
 }
 
@@ -232,12 +233,16 @@ function handleWeather(args) {
 
 let sceneSwitching = false;
 
-const SCENE_GREETINGS = { city: 'CITY RESTORED', forest: 'WELCOME TO THE FOREST', tokyo: 'YOKOSO — WELCOME TO TOKYO' };
+const SCENE_GREETINGS = { city: 'CITY RESTORED', earth: 'EARTH IN VIEW', forest: 'WELCOME TO THE FOREST', tokyo: 'YOKOSO — WELCOME TO TOKYO' };
 
 async function handleScene(args) {
-  const name = args.toLowerCase();
-  if (!SCENES.includes(name)) return { action: 'error', message: `USAGE: /scene <${SCENES.join(' | ')}>` };
-  if (name === getSceneName()) return { action: 'success', message: `ALREADY IN ${name === 'tokyo' ? '' : 'THE '}${name.toUpperCase()}` };
+  let name = args.toLowerCase();
+  if (name === 'random') {                // somewhere other than here
+    const others = SCENES.filter(s => s !== getSceneName());
+    name = others[Math.floor(Math.random() * others.length)];
+  }
+  if (!SCENES.includes(name)) return { action: 'error', message: `USAGE: /scene <${SCENES.join(' | ')} | random>` };
+  if (name === getSceneName()) return { action: 'success', message: `ALREADY ${name === 'earth' ? 'AT' : 'IN'} ${name === 'tokyo' ? '' : 'THE '}${name.toUpperCase()}` };
   if (isPaused) return { action: 'error', message: 'RESUME FIRST, THEN SWITCH SCENES' };
   if (sceneSwitching) return { action: 'error', message: 'STILL SWITCHING SCENES' };
   sceneSwitching = true;
