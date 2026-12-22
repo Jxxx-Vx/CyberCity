@@ -829,6 +829,9 @@ export function updateWeather(dt) {
  */
 export function setWeather(mode) {
   const m = mode.toLowerCase().trim();
+  if (getSceneName().startsWith('particle_') && /^(day|night|sunrise|apocalypse)/.test(m)) {
+    return { action: 'error', message: `NO ${m.toUpperCase()} AMONG THE PARTICLES — TRY rain, heavy rain, snow OR clear` };
+  }
 
   switch (m) {
     case 'heavy rain':

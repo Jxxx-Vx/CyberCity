@@ -12,7 +12,7 @@ import * as THREE from '../lib/three/three.module.min.js';
 import { getCurrentWeather } from './weather.js';
 import { SHADERS as S } from './tokyo-shaders.js';
 import * as Life from './tokyo-life.js';
-import { createStage, direction, loadTexture, UNITS } from './stage.js';
+import { breathe, createStage, direction, loadTexture, UNITS } from './stage.js';
 
 const ASSETS = new URL('../assets/tokyo/', import.meta.url).href;
 const EYE = new THREE.Vector3(0.35, 1.5, 0);
@@ -49,6 +49,7 @@ async function loadLayers(names, size) {
   let layer = 0;
   for (const strip of strips) {
     for (let y = 0; y < strip.height; y += size) {
+      await breathe();
       ctx.drawImage(strip, 0, -y);
       data.set(ctx.getImageData(0, 0, size, size).data, size * size * 4 * layer++);
     }
@@ -343,8 +344,10 @@ export async function createTokyo(renderer) {
     } finally { for (const c of hidden) c.visible = true; }
   }
 
+  await stage.prepare([[wallMesh, plainWalls], [wallMesh, airPass]]);
   return {
     buildings: proxies, update, draw,
+    depth: stage.solid.depthTexture,
     stats: () => ({ hover: shared.uHover.value, ...stage.stats() }),
     highlight(proxy) { shared.uHover.value = proxy ? proxy.userData.id : -9; },
     dispose: stage.dispose,

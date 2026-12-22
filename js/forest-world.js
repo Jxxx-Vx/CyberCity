@@ -4,6 +4,7 @@
 // one it was tuned for.
 
 import * as THREE from '../lib/three/three.module.min.js';
+import { breathe } from './stage.js';
 
 export const FALLS = { x: 27, z: -80, height: 13, width: 9.5 };
 export const EYE = new THREE.Vector3(0, 3.3, 5);
@@ -108,12 +109,13 @@ export function height(x, z) {
 const slopeAt = (x, z) => Math.hypot(height(x + 0.6, z) - height(x - 0.6, z), height(x, z + 0.6) - height(x, z - 0.6)) / 1.2;
 
 // A grid that follows the river and gets coarser away from it
-export function terrainGeometry() {
+export async function terrainGeometry() {
   const nx = 300, nz = 330;
   const position = new Float32Array((nx + 1) * (nz + 1) * 3), normal = new Float32Array(position.length);
   const edge = new Float32Array((nx + 1) * (nz + 1));
   let p = 0;
   for (let j = 0; j <= nz; j++) {
+    await breathe();
     const z = 16 - 232 * Math.pow(j / nz, 1.7);
     const cx = riverX(z);
     for (let i = 0; i <= nx; i++, p++) {
@@ -127,6 +129,7 @@ export function terrainGeometry() {
       edge[p] = shore(x, z);
     }
   }
+  await breathe();
   const index = new Uint32Array(nx * nz * 6);
   let q = 0;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -214,7 +217,7 @@ export function fallsGeometry() {
 
 const HEIGHTS = { a: 18.9, b: 14, c: 14.5, s: 1.3 };
 
-export function plant() {
+export async function plant() {
   const random = seededRandom(2024);
   const rand = (a, b) => a + (b - a) * random();
   const pick = (list) => list[Math.floor(random() * list.length)];
@@ -235,6 +238,7 @@ export function plant() {
   addTree(16.4, -14.5, 'b', 1.2, { yaw: 1 });
   const free = (x, z, gap) => trees.every(t => (t.x - x) ** 2 + (t.z - z) ** 2 > gap * gap);
   for (let i = 0; i < 9000 && trees.length < 1500; i++) {
+    if (i % 100 === 0) await breathe();
     const far = random();
     const z = 6 - 205 * Math.pow(far, 0.85), x = rand(-95, 118);
     const a = shore(x, z), d = distance(x, z), s = sideways(x, z);
@@ -258,6 +262,7 @@ export function plant() {
   // Young firs under the big ones
   const saplings = [];
   for (let i = 0; i < 2600 && saplings.length < 620; i++) {
+    if (i % 100 === 0) await breathe();
     const z = 0 - 100 * Math.pow(random(), 1.1), x = riverX(z) + rand(-46, 50);
     const a = shore(x, z), d = distance(x, z), s = sideways(x, z);
     if (a < 1.6 || d < 11 || slopeAt(x, z) > 1.1) continue;
@@ -304,12 +309,14 @@ export function plant() {
   // Ferns and grass, thickest near the viewer and along the banks
   const ferns = [], tufts = [], clumps = [], flowers = [];
   for (let i = 0; i < 9000 && ferns.length < 430; i++) {
+    if (i % 100 === 0) await breathe();
     const z = 3 - 46 * Math.pow(random(), 1.25), x = riverX(z) + (random() < 0.5 ? -1 : 1) * (riverHalf(z) + rand(1, 17));
     const a = shore(x, z), d = distance(x, z);
     if (a < 0.9 || d < 3.6 || slopeAt(x, z) > 1 || fbm(x * 0.2 + 9, z * 0.2, 2) < 0.36) continue;
     ferns.push(put(x, z, rand(0.75, 1.75), { type: d < 13 ? pick('bbcad') : pick('aad'), tiltX: rand(-0.15, 0.15), tiltZ: rand(-0.15, 0.15) }));
   }
   for (let i = 0; i < 60000 && tufts.length < 8200; i++) {
+    if (i % 100 === 0) await breathe();
     const z = 4 - 74 * Math.pow(random(), 1.5), x = riverX(z) + (random() < 0.5 ? -1 : 1) * (riverHalf(z) + rand(0.1, 20) * Math.pow(random(), 0.6));
     const a = shore(x, z), d = distance(x, z);
     if (a < 0.35 || d < 2.4 || slopeAt(x, z) > 1.2) continue;
@@ -319,6 +326,7 @@ export function plant() {
     if (patch > 0.5 && random() < 0.16 && a < 11) flowers.push(put(x + rand(-0.3, 0.3), z + rand(-0.3, 0.3), rand(0.7, 1.3)));
   }
   for (let i = 0; i < 12000 && clumps.length < 1100; i++) {
+    if (i % 100 === 0) await breathe();
     const z = 3 - 20 * random(), x = riverX(z) + (random() < 0.5 ? -1 : 1) * (riverHalf(z) + rand(0, 9));
     const a = shore(x, z), d = distance(x, z);
     if (a < 0.2 || d < 2.2 || d > 19) continue;

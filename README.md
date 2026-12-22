@@ -157,6 +157,9 @@ The avatar button in the top-left shows your Google profile. Its OAuth client is
 
   ![The Sun coming up over the edge of the Earth](docs/screenshots/earth-sunrise.jpg)
 
+- Changing scenes breaks the picture into particles, which land as the new scene. If your system asks for reduced motion, it's a short fade instead.
+- `/scene particle_koi` shows one shape made of 22,000 glowing particles, over a neon floor. There are six: `particle_lantern`, `particle_earth`, `particle_city`, `particle_wave`, `particle_koi` and `particle_torii`. Going from one to another, the particles scatter and settle into the new shape. They step aside for your cursor and dim behind the clock and panels. Rain, heavy rain, snow and `clear` work there; the other weather modes don't.
+- `/particle` works in every scene. What your cursor touches comes apart into particles and closes again behind it, with small glowing rings, sparks and soft ripples around the cursor. Each scene has its own: neon sparks in the city, fireflies in the forest, petals in Tokyo, stars around the Earth. Click for a burst, or press and hold to pull the sparks in. Type it again to turn it off; your choice is remembered. While it is on, the default frame rate limit goes from 30 to 60.
 - `/scene random` picks a scene other than the one you are in. You can also ask the assistant: "take me to Tokyo", "go to space and make it snow".
 
 ### Command center HUD
@@ -190,6 +193,8 @@ Type `/` in the search bar to see every command:
 | `/coinflip` | Flip a coin |
 | `/hover` · `/pan` · `/pause` · `/resume` | City and camera controls |
 | `/scene <city \| earth \| forest \| tokyo \| random>` | Switch the background scene. The city is the default |
+| `/scene <particle_lantern \| particle_earth \| particle_city \| particle_wave \| particle_koi \| particle_torii>` | A shape made of particles |
+| `/particle` | Turn particles around your cursor on or off, in any scene |
 
 ### Voice assistant
 
@@ -369,6 +374,11 @@ Network calls only go to the services each feature needs: Google Suggest (search
 │   ├── tokyo.js             # Tokyo alley scene (/scene tokyo)
 │   ├── tokyo-life.js        # Its people, koi, train, steam and rain
 │   ├── tokyo-shaders.js     # Its shaders: wet ground, signs, windows, neon haze
+│   ├── particle-view.js     # The cursor's particle effect over any scene (/particle)
+│   ├── particle-transition.js # Turns one scene into the next (/scene)
+│   ├── particles.js         # Particle shape scenes (/scene particle_koi and others)
+│   ├── particle-shapes.js   # Their shapes: lantern, earth, city, wave, koi, torii
+│   ├── particle-light.js    # Shared by them: glow, ripples, cursor tracking
 │   ├── weather.js           # Rain, snow, lightning, day/night, fog
 │   ├── apocalypse.js        # Meteors and building destruction
 │   ├── hud.js               # Clock, greeting, status panel

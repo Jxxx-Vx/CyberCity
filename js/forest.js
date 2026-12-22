@@ -9,7 +9,7 @@ import * as THREE from '../lib/three/three.module.min.js';
 import { getCurrentWeather } from './weather.js';
 import { SHADERS as S } from './forest-shaders.js';
 import * as World from './forest-world.js';
-import { createStage, direction, loadTexture as loadImage, UNITS } from './stage.js';
+import { breathe, createStage, direction, loadTexture as loadImage, UNITS } from './stage.js';
 
 const ASSETS = new URL('../assets/forest/', import.meta.url).href;
 
@@ -33,9 +33,10 @@ const MOODS = {
 const loadTexture = (name, { repeat = true, ext = 'webp' } = {}) => loadImage(`${ASSETS}${name}.${ext}`, { repeat });
 
 // Meshes are stored packed: 16-bit positions, 8-bit normals, 16-bit uvs
-function unpackMeshes(info, buffer) {
+async function unpackMeshes(info, buffer) {
   const meshes = {};
   for (const [name, m] of Object.entries(info)) {
+    await breathe();
     const view = new DataView(buffer, m.o);
     const position = new Float32Array(m.v * 3), ao = new Float32Array(m.v);
     for (let i = 0; i < m.v; i++) {
@@ -71,14 +72,14 @@ async function loadAssets() {
     ...TILES.map(async n => { tex[n] = await loadTexture(n); }),
     ...CARDS.map(async n => { tex[n] = await loadTexture(n, { repeat: false }); }),
   ]);
-  return { tex, meshes: unpackMeshes(info, buffer) };
+  return { tex, meshes: await unpackMeshes(info, buffer) };
 }
 
 // ─── Scene ──────────────────────────────────────────────────────────────────
 
 export async function createForest(renderer) {
   const { tex, meshes } = await loadAssets();
-  const plan = World.plant();
+  const plan = await World.plant();
   const stage = createStage(renderer, {
     combine: S.COMBINE_FRAG, uniforms: { uNoise: { value: tex.noise } }, focus: [2, 6, 45, 160], blur: [5.5, 1.15],
     sunBox: { center: new THREE.Vector3(6, 2, -36), width: 82, height: 62, distance: 165, far: 330 },
@@ -131,10 +132,12 @@ export async function createForest(renderer) {
   const twigLook = material(S.INSTANCE_VERT, S.LEAF_FRAG, { uMap: { value: tex.twig }, uTint: { value: new THREE.Color(0.62, 0.80, 0.50) }, uThin: { value: 0.75 } }, { ...cutout, defines: { KIND: 1, LEAF: 1, LOOK: 0 } });
   const barkShadow = shadowLook(1), twigShadow = shadowLook(1, tex.twig);
   for (const kind of 'abc') {
+    await breathe();
     const list = close.filter(t => t.kind === kind);
     add(solids, instanced(meshes[`fir_${kind}_wood`], list), barkLook, { shadow: barkShadow, mirrored: false });
     add(solids, instanced(meshes[`fir_${kind}_leaf`], list), twigLook, { shadow: twigShadow, mirrored: false });
   }
+  await breathe();
   const FRAME = { a: [0, 19.682], b: [1, 14.617], c: [2, 15.101], s: [3, 1.756] };
   const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   card.setAttribute('aAo', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1));
@@ -148,6 +151,7 @@ export async function createForest(renderer) {
   things.at(-1).mirrorOnly = true;
   reflectedTrees.visible = false;
 
+  await breathe();
   // Plants
   const leaf = (look, uniforms, map, bend) => material(S.INSTANCE_VERT, S.LEAF_FRAG, { uMap: { value: map }, uTint: { value: new THREE.Color(1, 1, 1) }, uThin: { value: 1 }, ...uniforms }, {
     ...(map ? cutout : both), defines: { KIND: 2, LOOK: look, BEND: bend },
@@ -159,6 +163,7 @@ export async function createForest(renderer) {
   add(solids, instanced(World.tuftGeometry(), plan.tufts), leaf(1, { uThin: { value: 0.9 } }, null, '1.2'), { mirrored: false });
   add(solids, instanced(World.flowerGeometry(), plan.flowers), leaf(2, { uThin: { value: 0.7 } }, null, '1.'), { mirrored: false });
 
+  await breathe();
   // Rocks and dead wood
   const rockUniforms = { uMap: { value: tex.props }, uMapN: { value: tex.props_n }, uRock: { value: tex.rock }, uRockN: { value: tex.rock_n }, uMoss: { value: tex.moss } };
   const rockLook = material(S.INSTANCE_VERT, S.ROCK_FRAG, { ...rockUniforms, uMossy: { value: 1 } }, { ...both, defines: { KIND: 0 } });
@@ -169,13 +174,16 @@ export async function createForest(renderer) {
   add(solids, instanced(meshes.stump, plan.stumps), woodLook, { shadow: plainShadow });
 
   // Land and sky, after the things in front of them
-  add(solids, World.terrainGeometry(), material(S.TERRAIN_VERT, S.TERRAIN_FRAG, {
+  const land = await World.terrainGeometry();
+  await breathe();
+  add(solids, land, material(S.TERRAIN_VERT, S.TERRAIN_FRAG, {
     uFloor: { value: tex.floor }, uFloorN: { value: tex.floor_n }, uMoss: { value: tex.moss }, uMossN: { value: tex.moss_n },
     uPebbles: { value: tex.pebbles }, uPebblesN: { value: tex.pebbles_n }, uRock: { value: tex.rock }, uRockN: { value: tex.rock_n }, uWaves: { value: tex.water_n },
   }, both), { order: 1, shadow: material(S.TERRAIN_VERT, S.SHADOW_FRAG, {}, both) });
   add(solids, World.mountainGeometry(), material(S.TERRAIN_VERT, S.MOUNTAIN_FRAG, {}, both), { order: 2 });
   add(solids, new THREE.BoxGeometry(2, 2, 2), material(S.SKY_VERT, S.SKY_FRAG, {}, { side: THREE.BackSide, depthWrite: false }), { order: 3 });
 
+  await breathe();
   // Water and air
   const fade = { transparent: true, depthWrite: false };
   const glow = { ...fade, blending: THREE.AdditiveBlending };
@@ -314,8 +322,10 @@ export async function createForest(renderer) {
     keepInside: roaming && ((p) => { p.y = Math.max(p.y, Math.max(World.height(p.x, p.z), 0) + 1); }),
   });
 
+  await stage.prepare(things.filter(t => t.shadow).map(t => [t.mesh, t.shadow]));
   return {
     buildings: proxies, update, draw,
+    depth: stage.solid.depthTexture,
     stats: () => ({ hover: shared.uHover.value, ...stage.stats() }),
     highlight(proxy) { shared.uHover.value = proxy ? proxy.userData.id : -9; },
     dispose: stage.dispose,

@@ -231,9 +231,11 @@ export async function createEarth(renderer) {
     finally { for (const c of hidden) c.visible = true; }
   }
 
+  await stage.prepare();
   return {
     buildings: [], ownDrag: true, update, draw,
     arrive() { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) arrival = ARRIVAL; },
+    depth: stage.solid.depthTexture,
     stats: () => ({ hover: -9, ...stage.stats() }),
     highlight() {},
     dispose() {

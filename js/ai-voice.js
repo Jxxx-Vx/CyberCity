@@ -150,6 +150,8 @@ Words like "night", "rain", "focus" or "notes" inside a question are NOT command
 Available commands (use these exact forms, one CMD line per action, at most 3):
 /weather <heavy rain | rain | snow | clear | day | night | sunrise | apocalypse | apocalypse anarchy> — change the 3D scene's weather/time (sunrise works in every scene except the city)
 /scene <city | earth | forest | tokyo | random> — switch the 3D background: the cyberpunk city, the whole Earth seen from space, a forest river, or a Tokyo alley
+/scene <particle_lantern | particle_earth | particle_city | particle_wave | particle_koi | particle_torii> — a background that is one shape made of glowing particles (only rain, heavy rain, snow and clear work there)
+/particle <on | off> — particles around the cursor, in whichever scene is showing
 /todo <task> — add a todo item
 /timer <minutes> — countdown timer
 /canceltimer — cancel the running timer or focus session
@@ -167,7 +169,7 @@ CMD: /weather snow
 CMD: /todo Call mom`;
 
 // Commands the LLM may trigger via "CMD:" lines
-const LLM_COMMANDS = ['/weather', '/scene', '/todo', '/timer', '/canceltimer', '/pomodoro', '/pause', '/resume', '/notes', '/switchtab', '/coinflip', '/visualizer'];
+const LLM_COMMANDS = ['/weather', '/scene', '/particle', '/todo', '/timer', '/canceltimer', '/pomodoro', '/pause', '/resume', '/notes', '/switchtab', '/coinflip', '/visualizer'];
 
 // Split an LLM reply into the text to show and validated commands
 function parseLLMReply(reply) {
@@ -1165,6 +1167,8 @@ function showTranscript(text) {
 const SCENE_REPLIES = {
   city: 'Heading back to the city', earth: 'Here is the Earth', forest: 'Off to the forest',
   tokyo: 'Taking you to Tokyo', random: 'Taking you somewhere else',
+  particle_lantern: 'Lighting the lantern', particle_earth: 'Here is the Earth, in particles', particle_city: 'Building a city of particles',
+  particle_wave: 'Making waves', particle_koi: 'Here comes the koi', particle_torii: 'Raising the torii gate',
 };
 
 function buildResponse(intent) {
@@ -1175,6 +1179,7 @@ function buildResponse(intent) {
     return `Setting weather to ${mode}`;
   }
   if (cmd.startsWith('/scene ')) return SCENE_REPLIES[cmd.slice(7)];
+  if (cmd.startsWith('/particle')) return cmd.endsWith('off') ? 'Particles off' : 'Particles on';
   if (cmd.startsWith('/todo ')) {
     const item = cmd.replace('/todo ', '');
     return `Added ${item} to your to-do list`;
@@ -1362,8 +1367,11 @@ function formatTodoItem(raw) {
 const SCENE_NAMES = {
   tokyo: 'tokyo', earth: '(?:planet )?earth|planet|(?:outer )?space|orbit', forest: 'forest|woods',
   city: '(?:cyber ?|cyberpunk |synth ?|main |default )?city',
+  // Earth and city are places too, so those need the word "particle"
+  particle_lantern: '(?:particles? )?lantern', particle_earth: 'particles? (?:earth|planet)', particle_city: 'particles? city',
+  particle_wave: '(?:particles? )?waves?', particle_koi: '(?:particles? )?koi(?: fish)?', particle_torii: '(?:particles? )?torii(?: gate)?',
 };
-const SCENE_GO = '(?:take (?:me|us)|bring (?:me|us)|go|let\'?s go|switch|change|move|fly|travel|head|show me|put (?:me|us)|set)';
+const SCENE_GO = '(?:take (?:me|us)|bring (?:me|us)|go|let\'?s go|switch|change|move|turn|morph|fly|travel|head|show me|put (?:me|us)|set)';
 const SCENE_FILL = '(?: (?:back|over|up|out|to|into|in|on|the|a|an|scene|background|it))*';
 
 function parseScene(text) {
@@ -1383,6 +1391,8 @@ function parseIntent(text) {
 
   const scene = parseScene(t);
   if (scene) return { command: `/scene ${scene}` };
+  const particles = t.replace(/[.,!?]/g, '').match(/^(?:(?:please|can you|could you) )?(?:(?:turn|switch) (on|off) (?:the )?particles?(?: effects?| mode)?|(?:turn|switch) (?:the )?particles?(?: effects?| mode)? (on|off)|(?:show(?: me)?|start|enable|(stop|disable|hide)) (?:the )?particles?(?: effects?| mode)?)(?: please)?$/);
+  if (particles) return { command: `/particle ${particles[3] || particles[1] === 'off' || particles[2] === 'off' ? 'off' : 'on'}` };
   const both = t.match(/^(.+?),? (?:and then|and|then) (.+)$/); // "take me to Tokyo and make it rain"
   const first = both && parseScene(both[1]), second = first && parseIntent(both[2]);
   if (second?.command.startsWith('/weather ')) return { command: `/scene ${first}`, also: second.command };

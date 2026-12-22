@@ -16,14 +16,66 @@ import * as THREE from '../lib/three/three.module.min.js';
 import { PASSES } from './stage-shaders.js';
 
 export const UNITS = 10;
+export const DEPTH_RANGE = { near: 1, far: 26000 };   // what the shared camera is set to while drawing
 const MAX_PIXELS = 3.8e6;      // inner resolution limit, about 1440p
 const FRAME_BUDGET = 13;       // milliseconds of graphics time before detail drops
 
-const loader = new THREE.TextureLoader();
+// ─── Loading without holding up the picture ─────────────────────────────────
+
+const SLICE = 6;               // milliseconds of building between two frames
+// A hidden tab gets no frames, so don't wait for one there
+const nextFrame = () => new Promise(done => {
+  if (document.hidden) { done(); return; }
+  requestAnimationFrame(() => done());
+  setTimeout(done, 100);
+});
+let sliceStart = 0;
+// Long work calls this often; it lets a frame through whenever one is due
+export async function breathe() {
+  if (performance.now() - sliceStart < SLICE) return;
+  await nextFrame();
+  sliceStart = performance.now();
+}
+
+// Sends a picture to the graphics card in bands, or layer by layer, with frames in between
+const BAND = 1.5e6;            // pixels
+async function upload(renderer, tex) {
+  const { image, source } = tex, { width, height, depth = 1, data } = image, gl = renderer.getContext();
+  const layered = tex.isDataArrayTexture;
+  if (!layered && (width * height < BAND * 1.5 || !(image instanceof ImageBitmap))) { renderer.initTexture(tex); return; }
+  source.dataReady = false;    // only makes room for it
+  renderer.initTexture(tex);
+  const kind = layered ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, format = tex.format === THREE.RedFormat ? gl.RED : gl.RGBA, handle = renderer.properties.get(tex).__webglTexture;
+  // Three.js keeps track of what is bound, and may have drawn since the last band
+  const send = (work) => { renderer.state.bindTexture(kind, handle); work(); renderer.state.unbindTexture(); };
+  const rows = layered ? height : Math.max(1, Math.floor(BAND / width)), size = width * height * 4;
+  for (let layer = 0; layer < depth; layer++) for (let y = 0; y < height; y += rows) {
+    await nextFrame();
+    send(() => {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      if (layered) { gl.texSubImage3D(kind, 0, 0, 0, layer, width, height, 1, format, gl.UNSIGNED_BYTE, data, layer * size); return; }
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+      gl.texSubImage2D(kind, 0, 0, y, width, Math.min(rows, height - y), format, gl.UNSIGNED_BYTE, image);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    });
+  }
+  await nextFrame();
+  if (tex.generateMipmaps) send(() => gl.generateMipmap(kind));
+  source.dataReady = true;
+}
+
+// Decoded in the background. An <img> would be decoded when it is first drawn.
 export async function loadTexture(url, { repeat = false, flipY = true } = {}) {
-  const tex = await loader.loadAsync(url);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not load ${url}`);
+  const image = await createImageBitmap(await res.blob(), { imageOrientation: flipY ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const tex = new THREE.Texture(image);
   if (repeat) tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.flipY = flipY;
+  tex.flipY = false;           // already done
+  tex.needsUpdate = true;
   tex.anisotropy = 8;
   return tex;
 }
@@ -182,7 +234,7 @@ export function createStage(renderer, { combine, uniforms = {}, focus, blur, sun
       keepInside(at);
       camera.position.copy(at).multiplyScalar(UNITS);
     }
-    camera.near = 1; camera.far = 26000;
+    Object.assign(camera, DEPTH_RANGE);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     eye.projectionMatrix.copy(camera.projectionMatrix);
@@ -253,8 +305,58 @@ export function createStage(renderer, { combine, uniforms = {}, focus, blur, sun
     camera.updateProjectionMatrix();
   }
 
+  // Hands pictures and shaders to the graphics card a few at a time, before the first
+  // draw would need them all at once. `others` are [mesh, material] pairs for
+  // materials that only take a mesh's place now and then.
+  async function prepare(others = []) {
+    const pictures = new Set();
+    for (const { uniforms } of disposables) {
+      for (const { value } of Object.values(uniforms ?? {})) if (value?.isTexture && value.image && !value.isRenderTargetTexture && !value.isDepthTexture) pictures.add(value);
+    }
+    for (const picture of pictures) {
+      await nextFrame();
+      await upload(renderer, picture);
+      picture.image.close?.();
+    }
+    resize();
+    for (const t of targets) { await breathe(); renderer.initRenderTarget(t); }
+    const jobs = [];
+    for (const scene of [solids, waters]) scene.traverse(mesh => { if (mesh.material) jobs.push([mesh, mesh.material, scene, solid]); });
+    for (const [mesh, look] of others) jobs.push([mesh, look, solids, solid]);
+    for (const look of Object.values(P)) jobs.push([screenMesh, look, screen, look === P.final ? null : lit]);
+    const seen = new Set(), ready = [];
+    for (const [mesh, look, scene, output] of jobs) {
+      if (seen.has(look)) continue;
+      seen.add(look);
+      await breathe();
+      const { material: before } = mesh, target = renderer.getRenderTarget();
+      mesh.material = look;
+      renderer.setRenderTarget(output);          // shaders differ between the screen and a buffer
+      ready.push(renderer.compileAsync(mesh, screenCamera, scene));
+      renderer.setRenderTarget(target);
+      mesh.material = before;
+    }
+    await Promise.all(ready);
+    // Every object once, into a single pixel: what is left to set up happens here
+    const { autoClear } = renderer, spot = target(1, 1, { depthBuffer: true });
+    for (const [mesh, look] of jobs) {
+      if (mesh === screenMesh || look.depthTest === false) continue;
+      await breathe();
+      const { material: before, visible } = mesh, output = renderer.getRenderTarget();
+      mesh.material = look; mesh.visible = true;
+      renderer.autoClear = false;
+      renderer.setRenderTarget(spot);
+      renderer.render(mesh, screenCamera);
+      renderer.setRenderTarget(output);
+      renderer.autoClear = autoClear;
+      mesh.material = before; mesh.visible = visible;
+    }
+    spot.dispose();
+    await nextFrame();
+  }
+
   return {
-    shared, material, keep, pass, P, solids, waters, solid, mirror, pointScale, addTarget, draw,
+    prepare, shared, material, keep, pass, P, solids, waters, solid, mirror, pointScale, addTarget, draw,
     redrawShadows() { shadowsStale = true; },
     stats: () => ({ detail, ms: +average.toFixed(2), size: sizedFor }),
     dispose() {

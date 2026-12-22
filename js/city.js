@@ -6,8 +6,13 @@ import { OrbitControls } from '../lib/three/addons/controls/OrbitControls.js';
 import { EffectComposer } from '../lib/three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../lib/three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../lib/three/addons/postprocessing/UnrealBloomPass.js';
-import { updateWeather } from './weather.js';
+import { getCurrentWeather, updateWeather } from './weather.js';
+import { isApocalypseActive } from './apocalypse.js';
 import { updateAssistant } from './ai-visual.js';
+import { calmMotion } from './particle-light.js';
+import { createTransition } from './particle-transition.js';
+import { createParticleView } from './particle-view.js';
+import { DEPTH_RANGE } from './stage.js';
 
 let renderer, scene, camera, composer, bloomPass, controls;
 let dirLight, ambientLight;
@@ -79,6 +84,7 @@ export async function initCity() {
 
   // Post-processing: bloom is THE key visual effect
   composer = new EffectComposer(renderer);
+  composer.renderTarget2.depthTexture = new THREE.DepthTexture(1, 1);   // the one it draws the scene in; for /particle
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
@@ -126,6 +132,7 @@ export async function initCity() {
 }
 
 export function startRendering() {
+  if (localStorage.getItem(PARTICLE_KEY) === 'on') setParticles(true);
   const canvas = document.getElementById('city-canvas');
   if (canvas) canvas.style.visibility = 'visible';
   animate();
@@ -496,19 +503,23 @@ function updateDroneTraffic(t) {
 
 // ─── Render loop ─────────────────────────────────────────────────────────────
 
-let fpsInterval = 1000 / 30;
+const DEFAULT_FPS = 30;
+let fpsLimit = DEFAULT_FPS, fpsInterval = 1000 / DEFAULT_FPS;
 let lastFrameTime = 0;
 let renderedFrames = 0;
 let rafId = null;
 
 export function setFpsLimit(fps) {
-  fpsInterval = 1000 / fps;
+  // Particles need more than the default 30; any other limit is a choice
+  fpsInterval = 1000 / ((particleView?.on || transition) && fps === DEFAULT_FPS ? 60 : fps);
+  fpsLimit = fps;
 }
 
 export function pauseRendering() {
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = null;
+    endTransition();
     console.log('[NeoTab] Rendering paused');
   }
 }
@@ -536,13 +547,14 @@ function animate(now) {
 }
 
 export function renderFrame(dt) {
+  if (transition?.covered) { transition.draw(dt); return; }
   updateFraming();
   controls.update();
   if (world) {
     updateWeather(dt);
     updateAssistant(dt);
     world.update(dt, { scene, materials, bloomPass });
-    drawFrame();
+    drawFrame(dt);
     return;
   }
   updateAmbientLife(clock.elapsedTime);
@@ -558,12 +570,17 @@ export function renderFrame(dt) {
 
   updateWeather(dt);
   updateAssistant(dt);
-  composer.render();
+  drawFrame(dt);
 }
 
 // Draw the scene as it is now, without moving anything
-export function drawFrame() {
-  if (!world) { composer.render(); return; }
+export function drawFrame(dt = 0) {
+  drawScene(dt);
+  transition?.draw(dt);
+}
+
+function drawScene(dt) {
+  if (!world) { composer.render(); drawParticles(dt); return; }
 
   // A slow drift keeps the view alive. Applied only while drawing, so camera
   // shake and /pan keep working from the real position.
@@ -575,27 +592,88 @@ export function drawFrame() {
   }
   world.draw(scene, camera, controls.enabled);
   camera.position.copy(tmpVecC);
+  drawParticles(dt);
+}
+
+// ─── Particles around the cursor ─────────────────────────────────────────────
+
+const PARTICLE_KEY = 'neotab-particle';
+let particleView = null;
+
+export const areParticlesOn = () => !!particleView?.on;
+export function setParticles(on) {
+  if (on) particleView ??= createParticleView(renderer);
+  particleView?.set(on);
+  setFpsLimit(fpsLimit);
+  localStorage.setItem(PARTICLE_KEY, on ? 'on' : 'off');
+}
+
+function drawParticles(dt) {
+  if (!particleView) return;
+  if (particleView.gone) { particleView.dispose(); particleView = null; return; }
+  // Clicks strike lightning, drop meteors or move the camera in these
+  const clicks = !controls.enabled && getCurrentWeather().precipitation !== 'heavy-rain' && !isApocalypseActive();
+  if (sceneName.startsWith('particle_')) particleView.draw(dt, { scene: 'particles', clicks });
+  else if (world) particleView.draw(dt, { scene: sceneName, depth: world.depth, ...DEPTH_RANGE, clicks });
+  else particleView.draw(dt, { scene: 'city', depth: composer.renderTarget2.depthTexture, near: camera.near, far: camera.far, clicks });
 }
 
 // ─── Other scenes ────────────────────────────────────────────────────────────
 
 const SCENE_KEY = 'neotab-scene';
-// Loaded only when used. Each returns { buildings, update, draw, stats, highlight, dispose }.
+// Loaded only when used. Each returns { buildings, update, draw, stats, highlight, dispose },
+// and `depth`, its depth buffer, unless it is made of particles.
 const OTHER_SCENES = {
   earth: async () => { const m = await import('./earth.js'); return { create: m.createEarth, view: m.VIEW }; },
   forest: async () => { const m = await import('./forest.js'); return { create: m.createForest, view: m.VIEW }; },
   tokyo: async () => { const m = await import('./tokyo.js'); return { create: m.createTokyo, view: m.VIEW }; },
 };
+const SHAPES = ['lantern', 'earth', 'city', 'wave', 'koi', 'torii'];
+for (const shape of SHAPES) {
+  OTHER_SCENES[`particle_${shape}`] = async () => { const m = await import('./particles.js'); return { create: (r) => m.createParticles(r, shape), view: m.VIEW }; };
+}
 export const SCENES = ['city', ...Object.keys(OTHER_SCENES)]; // the first is the default
 let world = null;       // the scene shown instead of the city
 let sceneName = 'city';
 let classicView = null; // camera to return to
+let transition = null;  // on screen between two scenes
 
 export const getSceneName = () => sceneName;
 export const getSceneStats = () => world?.stats();
 
-// Swap scenes behind a short fade. The choice is remembered for new tabs.
+function endTransition() {
+  if (!transition) return;
+  const { covered } = transition;
+  transition.dispose();
+  transition = null;
+  setFpsLimit(fpsLimit);
+  if (!covered) drawFrame();
+}
+
+// Swap scenes behind a cloud of particles, or a short fade for those who prefer less
+// motion. The choice is remembered for new tabs.
 export async function setScene(name) {
+  if (world?.become && name.startsWith('particle_')) {     // from one shape to another: the particles move over
+    await world.become(name.slice('particle_'.length));
+    sceneName = name;
+    document.body.dataset.scene = name;
+    localStorage.setItem(SCENE_KEY, name);
+    return;
+  }
+  if (rafId && !calmMotion()) {
+    transition = createTransition(renderer);
+    setFpsLimit(fpsLimit);
+    try {
+      await transition.leave();
+      await switchScene(name);
+      world?.arrive?.();
+      localStorage.setItem(SCENE_KEY, name);
+    } finally {
+      await transition?.land();
+      endTransition();
+    }
+    return;
+  }
   const canvas = renderer.domElement;
   const fade = (opacity) => new Promise(done => {
     if (typeof gsap === 'undefined') { canvas.style.opacity = opacity; done(); return; }

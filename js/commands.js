@@ -3,7 +3,7 @@
 
 import { addTodo } from './todos.js';
 import { toggleVisualizer, isVisualizerActive } from './audio.js';
-import { togglePan, pauseCity, resumeCity, getSceneRefs, toggleHoverMode, drawFrame, getSceneName, setScene, SCENES } from './city.js';
+import { togglePan, pauseCity, resumeCity, getSceneRefs, toggleHoverMode, setParticles, areParticlesOn, drawFrame, getSceneName, setScene, SCENES } from './city.js';
 import { setWeather } from './weather.js';
 import { isApocalypseActive } from './apocalypse.js';
 import { pauseHUD, resumeHUD } from './hud.js';
@@ -23,6 +23,7 @@ const COMMANDS = [
   { name: '/hover',      args: '',       desc: 'Toggle building hover glow effect' },
   { name: '/notes',      args: '',       desc: 'Open / close the scratchpad' },
   { name: '/pan',        args: '',       desc: 'Toggle camera controls (orbit/zoom/pan), or spin the Earth by hand' },
+  { name: '/particle',   args: '',       desc: 'Toggle particles around your cursor, in any scene' },
   { name: '/pause',      args: '',       desc: 'Freeze all animations and rendering' },
   { name: '/pomodoro',   args: '[min]',  desc: 'Start a focus session (default 25m)' },
   { name: '/qr',         args: '<text>', desc: 'Generate a QR code' },
@@ -104,6 +105,8 @@ export async function executeCommand(raw) {
       return handleVisualizer(args);
     case '/pan':
       return handlePan();
+    case '/particle':
+      return handleParticle(args);
     case '/hover':
       return handleHover();
     case '/notes':
@@ -216,7 +219,17 @@ function handlePan() {
   return { action: 'success', message: enabled ? 'CAMERA UNLOCKED' : 'CAMERA LOCKED' };
 }
 
+function handleParticle(args) {
+  const wanted = args.toLowerCase();
+  if (wanted && wanted !== 'on' && wanted !== 'off') return { action: 'error', message: 'USAGE: /particle — FOR SHAPES, TRY /scene particle_koi' };
+  if (isPaused) return { action: 'error', message: 'RESUME FIRST, THEN TRY PARTICLES' };
+  const on = wanted ? wanted === 'on' : !areParticlesOn();
+  setParticles(on);
+  return { action: 'success', message: on ? 'PARTICLES ENGAGED — MOVE YOUR CURSOR' : 'PARTICLES DISENGAGED' };
+}
+
 function handleHover() {
+  if (getSceneName().startsWith('particle_')) return { action: 'error', message: 'NOTHING TO LIGHT UP HERE — THE PARTICLES ALREADY FOLLOW YOU' };
   const active = toggleHoverMode();
   return { action: 'success', message: active ? 'HOVER GLOW ENGAGED' : 'HOVER GLOW DISENGAGED' };
 }
@@ -234,6 +247,7 @@ function handleWeather(args) {
 let sceneSwitching = false;
 
 const SCENE_GREETINGS = { city: 'CITY RESTORED', earth: 'EARTH IN VIEW', forest: 'WELCOME TO THE FOREST', tokyo: 'YOKOSO — WELCOME TO TOKYO' };
+const isShape = (name) => name.startsWith('particle_');
 
 async function handleScene(args) {
   let name = args.toLowerCase();
@@ -242,6 +256,7 @@ async function handleScene(args) {
     name = others[Math.floor(Math.random() * others.length)];
   }
   if (!SCENES.includes(name)) return { action: 'error', message: `USAGE: /scene <${SCENES.join(' | ')} | random>` };
+  if (name === getSceneName() && isShape(name)) return { action: 'success', message: `ALREADY A ${name.slice(9).toUpperCase()}` };
   if (name === getSceneName()) return { action: 'success', message: `ALREADY ${name === 'earth' ? 'AT' : 'IN'} ${name === 'tokyo' ? '' : 'THE '}${name.toUpperCase()}` };
   if (isPaused) return { action: 'error', message: 'RESUME FIRST, THEN SWITCH SCENES' };
   if (sceneSwitching) return { action: 'error', message: 'STILL SWITCHING SCENES' };
@@ -249,7 +264,7 @@ async function handleScene(args) {
   try {
     if (isApocalypseActive()) setWeather('clear'); // it holds on to the old scene's objects
     await setScene(name);
-    return { action: 'success', message: SCENE_GREETINGS[name] };
+    return { action: 'success', message: SCENE_GREETINGS[name] ?? `PARTICLES FORMED: ${name.slice(9).toUpperCase()}` };
   } catch (err) {
     console.error('[NeoTab] Could not switch scenes:', err);
     return { action: 'error', message: 'COULD NOT SWITCH SCENES' };
@@ -295,6 +310,7 @@ let pauseSnapshot = null;
 
 function handlePause() {
   if (isPaused) return { action: 'success', message: 'ALREADY PAUSED' };
+  if (sceneSwitching) return { action: 'error', message: 'STILL SWITCHING SCENES' };
   isPaused = true;
 
   // Force one render so the draw buffer has the current frame
