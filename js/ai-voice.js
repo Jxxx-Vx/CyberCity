@@ -1,31 +1,70 @@
-// ai-voice.js — Conversational voice assistant with continuous listening
+// ai-voice.js — The assistant's brain and voice: Groq, commands, speech in and out.
+//
+// Two ways in, kept apart on purpose:
+//   sendTyped()        chat window. Never opens the mic, and never treats words
+//                      like "stop" or "thanks" as voice controls.
+//   handleUtterance()  microphone. Has the spoken controls and narrate mode.
+// Both save to chat-store.js, which is also what the model remembers.
+// The chat window itself lives in va-chat.js and listens through connectChat().
 
 import { getSetting } from './settings.js';
-import { findCustomPersonality } from './personalities.js';
+import { findCustomPersonality, personaName } from './personalities.js';
 import { getCurrentWeather } from './weather.js';
 import { getTimerState, cancelTimer } from './commands.js';
 import { isVisualizerActive } from './audio.js';
 import { addTab, switchTab, getTabList } from './notes.js';
 import { showCommandResult } from './search.js';
 import { setTTSAnalyser, clearTTSAnalyser, setTTSPrediction, clearTTSPrediction } from './ai-visual.js';
+import { markdownToSpeech } from './markdown.js';
+import {
+  loadMessages, addMessage, updateMessage, removeMessage, currentConversation, buildContext,
+} from './chat-store.js';
 
 let recognition = null;
-let isListening = false;
 let runCommandFn = null;
 let setVisualStateFn = null;
 let micLabel = 'Default';
 
-// Conversation state
+// Voice conversation state
 let conversationActive = false;
-let lastMissTime = 0;      // throttle "didn't catch that" replies
+let voiceSession = 0;      // changes whenever a voice conversation starts or ends
+let voiceStarting = false; // greeting is being written or spoken; mic not open yet
+let orbVisible = false;
 let narrateMode = false;
 let isSpeaking = false;    // true while VA is talking — ignore mic input
 let lastNarrated = '';     // last text written in narrate mode (for undo)
 
+// ─── Link to the chat window ─────────────────────────────────────────────────
+
+let chat = { onChange() {}, onActivity() {}, onInterim() {}, onVoiceProblem() {}, isOpen: () => false, readAloud: () => false };
+
+export function connectChat(handlers) {
+  chat = { ...chat, ...handlers };
+  emitActivity();
+}
+
+// ready | starting | listening | thinking | waiting | speaking
+function emitActivity() {
+  const state = request ? (request.waiting ? 'waiting' : 'thinking')
+    : isSpeaking ? 'speaking'
+    : voiceStarting ? 'starting'
+    : conversationActive ? 'listening'
+    : 'ready';
+  chat.onActivity({ state, mic: conversationActive });
+}
+
+// The orb belongs to voice conversations; typed messages never bring it up
+function visual(state) {
+  if (state === 'SPAWN') orbVisible = true;
+  if (!orbVisible) return;
+  if (state === 'DESPAWN') orbVisible = false;
+  setVisualStateFn(state);
+}
+
 // ─── LLM Chat (Groq) ────────────────────────────────────────────────────────
 
 const LLM_MODEL = 'openai/gpt-oss-20b'; // llama-3.1-8b-instant was retired by Groq on 2026-08-16
-const LLM_SYSTEM = `You are a voice assistant named Neo embedded in "NeoTab" — a cyberpunk-themed Chrome new-tab extension. Be casual, direct, and slightly witty.
+const LLM_SYSTEM = `You are a voice assistant named Neo embedded in "NeoTab" — a cyberpunk-themed Chrome new-tab extension. Be casual, direct, and slightly witty. Your name is Neo; NeoTab is the dashboard you live in, so never introduce yourself as NeoTab.
 
 Your personality: Jarvis From Ironman. You are helpful and eager to assist. You like to tease the user playfully, but never in a mean way. You are very concise in your responses, but you can crack jokes or make sarcastic remarks when appropriate.
 Also be prepared to answer other questions not about the chrome extension when prompted.
@@ -98,15 +137,12 @@ function personalityPrompt(id) {
   return custom ? customPersonalityPrompt(custom) : PERSONALITIES.default;
 }
 
-let lastPersonality = null; // history is per personality — cleared when it changes
-
-
-// Appended to both personalities — lets the LLM tell commands apart from questions
+// Appended to every personality — lets the LLM tell commands apart from questions
 // and trigger dashboard actions itself
 const COMMAND_NOTE = `
 
 DASHBOARD COMMANDS — you can control the dashboard. Decide what the user wants:
-1. A dashboard ACTION (change weather, add a todo, start a timer, etc.) → reply with a short spoken confirmation, then on its own final line write exactly: CMD: <command>
+1. A dashboard ACTION (change weather, add a todo, start a timer, etc.) → reply with a short confirmation, then on its own final line write exactly: CMD: <command>
 2. A QUESTION or conversation (sports, news, facts, opinions, jokes, anything about the real world) → just answer. Never run a command for a question.
 Words like "night", "rain", "focus" or "notes" inside a question are NOT commands. "Did the Warriors win last night?" is a question about basketball, not a request to set the weather to night. "Is it going to rain tomorrow?" is a question about real weather, not the dashboard.
 
@@ -114,10 +150,12 @@ Available commands (use these exact forms, one CMD line per action, at most 3):
 /weather <heavy rain | rain | snow | clear | day | night | apocalypse | apocalypse anarchy> — change the 3D scene's weather/time
 /todo <task> — add a todo item
 /timer <minutes> — countdown timer
+/canceltimer — cancel the running timer or focus session
 /pomodoro <minutes> — focus session
 /pause — pause the dashboard animation
 /resume — resume it
 /notes — toggle the notes scratchpad
+/switchtab <number or name> — switch to another notes tab
 /coinflip — flip a coin
 /visualizer — toggle the audio visualizer
 
@@ -127,51 +165,51 @@ CMD: /weather snow
 CMD: /todo Call mom`;
 
 // Commands the LLM may trigger via "CMD:" lines
-const LLM_COMMANDS = ['/weather', '/todo', '/timer', '/pomodoro', '/pause', '/resume', '/notes', '/coinflip', '/visualizer'];
+const LLM_COMMANDS = ['/weather', '/todo', '/timer', '/canceltimer', '/pomodoro', '/pause', '/resume', '/notes', '/switchtab', '/coinflip', '/visualizer'];
 
-// Split an LLM reply into spoken text and validated commands
+// Split an LLM reply into the text to show and validated commands
 function parseLLMReply(reply) {
   const commands = [];
-  const spoken = reply.split('\n').filter(line => {
-    if (/^\s*Result:/i.test(line)) return false; // history-only annotation, never spoken
-    const m = line.match(/^\s*CMD:\s*(\/\S.*?)\s*$/i);
+  let inCode = false;
+  const text = reply.replace(/【[^】]*】/g, '').replace(/[\u00a0\u2009\u202f]/g, ' ').split('\n').filter(line => {
+    if (/^\s*(```|~~~)/.test(line)) inCode = !inCode;
+    if (inCode) return true;
+    if (/^\s*Result:/i.test(line)) return false; // history-only annotation
+    const m = line.match(/^\s*(?:[-*]\s+)?[*`]*CMD:[*`]*\s*(\/\S.*?)[*`\s]*$/i);
     if (!m) return true;
-    const cmd = m[1];
-    const name = cmd.split(/\s+/)[0].toLowerCase();
-    if (LLM_COMMANDS.includes(name) && commands.length < 3) commands.push(cmd);
+    const name = m[1].split(/\s+/)[0].toLowerCase();
+    if (LLM_COMMANDS.includes(name) && commands.length < 3) commands.push(m[1]);
     return false;
-  }).join(' ').trim();
-  return { spoken, commands };
+  }).join('\n').trim(); // keep the line breaks: Markdown depends on them
+  return { text, commands };
 }
 
-// Appended to either personality when web search is on — replies are spoken aloud
-const SEARCH_NOTE = `\n\nYou can search the web for current information (news, scores, prices, weather in real places, recent events). Only search when the question needs up-to-date facts. When you do, summarize the answer in plain speech — never read out URLs, source names in brackets, or citation markers.`;
+const SEARCH_NOTE = `\n\nYou can search the web for current information (news, scores, prices, weather in real places, recent events). Only search when the question needs up-to-date facts. Never write citation markers such as 【1】.`;
 
-// Appended to both personalities — keeps the VA focused on the ongoing conversation
+// Appended to every personality — keeps the VA focused on the ongoing conversation
 const CONVERSATION_NOTE = `
 
-CONVERSATION: This is an ongoing spoken conversation, and the messages above are its history — including dashboard actions already taken (shown as CMD lines with their results). Use it:
+CONVERSATION: This is an ongoing conversation, and the messages above are its history — including dashboard actions already taken (shown as CMD lines with their results). Use it:
 - Resolve follow-ups and references from earlier turns ("what about the Lakers?", "how many points did he score?", "do that again", "make it longer") — don't ask what they mean if the history makes it clear.
 - Stay on the current topic unless the user changes it, and don't repeat information you already gave.
 - Remember what the user told you earlier in the conversation (names, preferences, plans) and use it naturally.
 - Never give the same answer twice. If the user asks something you already answered in this conversation, notice it and react like a person would ("you already asked me that" / "round two?"), then go deeper, take a different angle, or ask what specifically they want to know. Also vary your openers and phrasing — don't start replies the same way.
 - When it fits, end with a short follow-up question to keep the conversation going — but not every time, and never when the user just gave a command.`;
 
-const HISTORY_LIMIT = 30; // messages (user + assistant) sent with each request
-const chatHistory = []; // OpenAI-format: {role, content}
+// How to write depends on whether the reply is read or heard
+const TYPED_NOTE = `
 
-function pushHistory(...messages) {
-  chatHistory.push(...messages);
-  while (chatHistory.length > HISTORY_LIMIT) chatHistory.shift();
-}
+FORMAT: The user is typing in a chat window that renders Markdown. Answer simple things in a sentence or two of plain prose. When an answer has steps, options or several items, use Markdown lists with each item on its own line, and leave a blank line between blocks. Use a short heading only for longer answers, a table only for real comparisons, and fenced code blocks with a language for code. Never use LaTeX or HTML. Link with [descriptive text](https://…) only to URLs you actually found or are certain exist. Keep your personality in the wording.`;
 
-// Record something the VA handled locally, so the LLM knows it happened
-function recordExchange(userText, assistantText) {
-  pushHistory(
-    { role: 'user', content: userText },
-    { role: 'assistant', content: assistantText },
-  );
-}
+const VOICE_NOTE = `
+
+FORMAT: The user is talking to you and your reply is read aloud. Answer in one to three short, natural sentences with no lists, headings, tables, links or code. If they ask for something long, give the gist and offer to go on.`;
+
+const HISTORY_LIMIT = 30;         // messages sent with each request
+const HISTORY_CHARS = 7000;       // Groq's free tier allows about 8K tokens a minute in total
+const MAX_REPLY_TOKENS = 1500;    // includes the model's short reasoning
+const REPLY_TIMEOUT_MS = 60000;   // web searches can be slow
+const MAX_AUTO_WAIT_S = 20;       // longer rate-limit waits are left to the user
 
 function getDashboardState() {
   const weather = getCurrentWeather();
@@ -179,7 +217,8 @@ function getDashboardState() {
   const paused = document.body.classList.contains('paused');
   const notesOpen = document.getElementById('notes-overlay')?.classList.contains('open');
   const visualizer = isVisualizerActive();
-  const todos = JSON.parse(localStorage.getItem('neotab-todos') || '[]');
+  let todos = [];
+  try { todos = JSON.parse(localStorage.getItem('neotab-todos') || '[]'); } catch { /* ignore */ }
   const pending = todos.filter(t => !t.done).map(t => t.text);
 
   const lines = [];
@@ -202,36 +241,40 @@ function getDashboardState() {
   return lines.join(' | ');
 }
 
-function llmReady() {
+export function llmReady() {
   return !!(getSetting('groq-enabled') && getSetting('groq-key'));
 }
 
-// Switching personality mid-conversation starts it fresh, so it doesn't
-// pick up the previous character's voice from the history
+// Each character starts with a clean memory, so it doesn't pick up the previous
+// one's voice from the history. The old messages stay visible above a divider.
 function syncPersonality() {
-  const personality = currentPersonality();
-  if (lastPersonality && personality !== lastPersonality) chatHistory.length = 0;
-  lastPersonality = personality;
-  return personality;
+  const persona = currentPersonality();
+  const last = currentConversation().findLast(m => m.persona);
+  if (last && last.persona !== persona) {
+    addMessage({ role: 'divider', text: `Now talking to ${personaName(persona)}` });
+  }
+  return persona;
 }
 
-function buildSystemPrompt(personality, webSearch) {
-  return personalityPrompt(personality) + RESPONSE_FORMAT_NOTE + COMMAND_NOTE + CONVERSATION_NOTE
+function buildSystemPrompt(persona, { voice, webSearch }) {
+  return personalityPrompt(persona) + COMMAND_NOTE + CONVERSATION_NOTE
     + (webSearch ? SEARCH_NOTE : '')
+    + (voice ? VOICE_NOTE : TYPED_NOTE)
     + '\n\nCurrent dashboard state: ' + getDashboardState();
 }
 
-const RESPONSE_FORMAT_NOTE = `
-
-RESPONSE FORMAT: Keep simple answers brief and natural. When an answer has several items, steps, options, or links, format it for easy reading with short paragraphs and Markdown lists. Put each item on its own line. Use numbered lists for steps, bullets for options, and descriptive Markdown links instead of long raw URLs. Use a short heading only when it helps organize a longer answer. Avoid dense paragraphs and tables unless a comparison is clearer as a table. Keep the personality in the wording. The spoken version will be cleaned up separately.`;
-
-// One Groq chat-completions call. Returns the reply text, or null on any failure.
-async function groqChat(messages, { webSearch = false, temperature = 0.8, timeoutMs = 0 } = {}) {
-  const key = getSetting('groq-key');
-  if (!key) return null;
+// One Groq chat-completions call. Never throws.
+// Returns { content, cut } or { error, detail, wait }, where error is one of
+// setup | auth | rate | toolong | rejected | server | network | timeout | empty | stopped
+async function groqChat(messages, { webSearch = false, temperature = 0.8, timeoutMs = REPLY_TIMEOUT_MS, signal, maxTokens = MAX_REPLY_TOKENS } = {}) {
+  const key = String(getSetting('groq-key') || '').trim();
+  if (!key) return { error: 'setup' };
 
   const controller = new AbortController();
-  const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  const onStop = () => controller.abort();
+  if (signal?.aborted) return { error: 'stopped' };
+  signal?.addEventListener('abort', onStop);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -246,8 +289,7 @@ async function groqChat(messages, { webSearch = false, temperature = 0.8, timeou
         messages,
         // Groq runs the search server-side; the model decides when to use it
         ...(webSearch && { tools: [{ type: 'browser_search' }] }),
-        // gpt-oss reasons before answering; leave room for concise structured replies.
-        max_completion_tokens: 650,
+        max_completion_tokens: maxTokens,
         reasoning_effort: 'low',
         include_reasoning: false,
         temperature, // higher = more varied wording; 0.5 made repeat questions get near-identical answers
@@ -255,34 +297,75 @@ async function groqChat(messages, { webSearch = false, temperature = 0.8, timeou
     });
 
     if (!res.ok) {
-      const errBody = await res.text().catch(() => '');
-      console.warn(`[NeoTab VA] Groq ${res.status}: ${res.statusText}`, errBody);
-      return null;
+      const body = await res.text().catch(() => '');
+      console.warn(`[NeoTab VA] Groq ${res.status}: ${res.statusText}`, body);
+      let detail = '';
+      try { detail = JSON.parse(body).error?.message || ''; } catch { /* not JSON */ }
+      if (res.status === 401 || res.status === 403) return { error: 'auth', detail };
+      if (res.status === 413) return { error: 'toolong', detail };
+      if (res.status === 429) return { error: 'rate', detail, wait: retryDelay(res, detail) };
+      if (res.status >= 500) return { error: 'server', detail };
+      return { error: 'rejected', detail };
     }
 
-    const data = await res.json();
-    return data.choices?.[0]?.message?.content || null;
+    const choice = (await res.json()).choices?.[0];
+    const content = choice?.message?.content?.trim();
+    if (!content) return { error: 'empty' };
+    return { content, cut: choice.finish_reason === 'length' };
   } catch (err) {
-    console.warn('[NeoTab VA] Groq error:', err.name === 'AbortError' ? 'timed out' : err.message);
-    return null;
+    if (signal?.aborted) return { error: 'stopped' };
+    if (err.name === 'AbortError') return { error: 'timeout' };
+    console.warn('[NeoTab VA] Groq error:', err.message);
+    return { error: 'network' };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onStop);
   }
 }
 
-async function askLLM(text) {
-  const personality = syncPersonality();
-  pushHistory({ role: 'user', content: text });
+// Seconds until Groq accepts requests again, or null if it didn't say
+function retryDelay(res, detail) {
+  const header = parseFloat(res.headers.get('retry-after'));
+  if (header >= 0) return Math.ceil(header);
+  const m = detail.match(/try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i);
+  if (!m || !m[0].match(/\d/)) return null;
+  const seconds = m[4] === 'ms' ? 1 : parseFloat(m[3] || 0);
+  return Math.ceil((m[1] || 0) * 3600 + (m[2] || 0) * 60 + seconds);
+}
 
-  const webSearch = getSetting('groq-search');
-  const reply = await groqChat([
-    { role: 'system', content: buildSystemPrompt(personality, webSearch) },
-    ...chatHistory,
-  ], { webSearch });
+let request = null; // the one Groq reply in progress: { controller, voice, waiting }
 
-  if (reply) pushHistory({ role: 'assistant', content: reply });
-  else chatHistory.pop(); // drop the unanswered question
-  return reply;
+// Ask for the next reply to the saved conversation
+async function askLLM(persona, voice) {
+  const current = { controller: new AbortController(), voice, waiting: false };
+  const { signal } = current.controller;
+  request = current;
+  emitActivity();
+  try {
+    const webSearch = !!getSetting('groq-search');
+    const ask = () => groqChat([
+      { role: 'system', content: buildSystemPrompt(persona, { voice, webSearch }) },
+      ...buildContext(HISTORY_LIMIT, HISTORY_CHARS),
+    ], { webSearch, signal });
+
+    let result = await ask();
+    // The free tier's per-minute limit clears within seconds: wait it out once
+    if (result.error === 'rate' && result.wait !== null && result.wait <= MAX_AUTO_WAIT_S) {
+      current.waiting = true;
+      emitActivity();
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, result.wait * 1000 + 250);
+        signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); });
+      });
+      current.waiting = false;
+      emitActivity();
+      result = await ask();
+    }
+    return result;
+  } finally {
+    request = null;
+    emitActivity();
+  }
 }
 
 // Greeting / goodbye written by the current personality. Falls back to the
@@ -295,16 +378,13 @@ const LINE_PROMPTS = {
 
 async function personalityLine(kind, fallbackLines) {
   if (!llmReady()) return randomLine(fallbackLines);
-
-  const personality = syncPersonality();
+  const persona = syncPersonality();
   const reply = await groqChat([
-    { role: 'system', content: buildSystemPrompt(personality, false) },
-    ...chatHistory, // lets the goodbye reference what you talked about
+    { role: 'system', content: personalityPrompt(persona) + VOICE_NOTE + '\n\nCurrent dashboard state: ' + getDashboardState() },
+    ...buildContext(8, 2000), // lets the goodbye reference what you talked about
     { role: 'user', content: LINE_PROMPTS[kind] },
-  ], { temperature: 0.95, timeoutMs: LINE_TIMEOUT_MS });
-
-  const spoken = reply ? parseLLMReply(reply).spoken : '';
-  return spoken || randomLine(fallbackLines);
+  ], { temperature: 0.95, timeoutMs: LINE_TIMEOUT_MS, maxTokens: 400 });
+  return (reply.content && parseLLMReply(reply.content).text) || randomLine(fallbackLines);
 }
 
 // ─── Randomized Greetings / Farewells ────────────────────────────────────────
@@ -384,6 +464,7 @@ function stopSpeaking() {
   clearTTSAnalyser();
   clearTTSPrediction();
   isSpeaking = false;
+  emitActivity();
 }
 
 // Pre-load voices (Chrome loads them async)
@@ -399,12 +480,15 @@ if (window.speechSynthesis) {
   window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
 }
 
-async function speak(text, displayText = text) {
+// Resolves when the text has been spoken, or as soon as it is interrupted
+async function speak(text) {
+  stopSpeaking(); // one voice at a time
+  const speechText = markdownToSpeech(text);
+  if (!speechText) return;
   const requestId = ++ttsRequestId;
-  const speechText = prepareSpeechText(text);
   showTranscript(speechText);
-  appendChatMessage('assistant', displayText);
   isSpeaking = true;
+  emitActivity();
 
   try {
     // Try ElevenLabs first (if enabled)
@@ -418,29 +502,18 @@ async function speak(text, displayText = text) {
         return;
       } catch (err) {
         console.warn('[NeoTab VA] ElevenLabs failed, falling back to browser TTS:', err.message);
+        chat.onVoiceProblem(err.message);
       }
     }
 
     // Fallback to built-in speechSynthesis
-    if (requestId === ttsRequestId) await speakBrowser(speechText);
+    if (requestId === ttsRequestId) await speakBrowser(speechText, requestId);
   } finally {
-    if (requestId === ttsRequestId) isSpeaking = false;
+    if (requestId === ttsRequestId) {
+      isSpeaking = false;
+      emitActivity();
+    }
   }
-}
-
-function prepareSpeechText(text) {
-  return text
-    .replace(/```[\s\S]*?```/g, ' code snippet omitted ')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/^\s*(?:[-*+] |\d+[.)] )/gm, '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/__(.*?)__/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/https?:\/\/([^\s)]+)/g, '$1')
-    .replace(/\n{2,}/g, '. ')
-    .replace(/\n/g, ', ')
-    .trim();
 }
 
 // Preprocess text for more expressive ElevenLabs delivery
@@ -540,31 +613,52 @@ function speakElevenLabs(text, apiKey, voiceId, requestId) {
   });
 }
 
-function speakBrowser(text) {
-  return new Promise((resolve) => {
-    const synth = window.speechSynthesis;
-    if (!synth) { resolve(); return; }
-    synth.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    // Use voice from settings, fall back to cached default
-    const preferred = getSetting('fallback-voice');
-    const voices = synth.getVoices();
-    const voice = (preferred && voices.find(v => v.name === preferred)) || cachedVoice;
-    if (voice) utter.voice = voice;
-    utter.rate = getSetting('voice-rate');
-    utter.pitch = getSetting('voice-pitch');
-    utter.volume = getSetting('voice-volume');
+// Chrome cuts its online voices off after about 15 seconds, so long text is
+// spoken in sentence-sized pieces
+function speechChunks(text) {
+  const chunks = [];
+  for (const sentence of text.match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+|$)/g) || [text]) {
+    const last = chunks.length - 1;
+    if (last >= 0 && (chunks[last] + sentence).length <= 180) chunks[last] += sentence;
+    else chunks.push(sentence);
+  }
+  return chunks.map(c => c.trim()).filter(Boolean);
+}
 
-    // Build predicted speech timeline so the orb reacts to words
-    utter.onstart = () => {
-      const timeline = buildSpeechTimeline(text, utter.rate || 1);
-      const startTime = performance.now();
-      setTTSPrediction(() => getTimelineLevel(timeline, startTime));
-    };
-    utter.onend = () => { clearTTSPrediction(); resolve(); };
-    utter.onerror = () => { clearTTSPrediction(); resolve(); };
-    synth.speak(utter);
-  });
+async function speakBrowser(text, requestId) {
+  const synth = window.speechSynthesis;
+  if (!synth) return;
+  synth.cancel();
+  // Use voice from settings, fall back to cached default
+  const preferred = getSetting('fallback-voice');
+  const voice = (preferred && synth.getVoices().find(v => v.name === preferred)) || cachedVoice;
+
+  for (const chunk of speechChunks(text)) {
+    if (requestId !== ttsRequestId) return;
+    await new Promise((resolve) => {
+      // If the browser never reports the end, don't leave the mic deaf forever
+      const watchdog = setTimeout(resolve, 5000 + chunk.length * 250);
+      const finish = () => { clearTimeout(watchdog); resolve(); };
+      activeTtsResolve = finish; // stopSpeaking() ends the wait right away
+
+      const utter = new SpeechSynthesisUtterance(chunk);
+      if (voice) utter.voice = voice;
+      utter.rate = getSetting('voice-rate');
+      utter.pitch = getSetting('voice-pitch');
+      utter.volume = getSetting('voice-volume');
+      // Build predicted speech timeline so the orb reacts to words
+      utter.onstart = () => {
+        if (requestId !== ttsRequestId) return;
+        const timeline = buildSpeechTimeline(chunk, utter.rate || 1);
+        const startTime = performance.now();
+        setTTSPrediction(() => getTimelineLevel(timeline, startTime));
+      };
+      utter.onend = finish;
+      utter.onerror = finish;
+      synth.speak(utter);
+    });
+    if (requestId === ttsRequestId) { clearTTSPrediction(); activeTtsResolve = null; }
+  }
 }
 
 // ─── Predicted TTS Timeline (browser speechSynthesis) ────────────────────────
@@ -620,7 +714,16 @@ function getTimelineLevel(timeline, startTime) {
 export function initVoiceAssistant(runCommand, setVisualState) {
   runCommandFn = runCommand;
   setVisualStateFn = setVisualState;
-  if (!('webkitSpeechRecognition' in window)) {
+
+  document.getElementById('va-indicator')?.addEventListener('click', () => toggleMic());
+
+  // A question left hanging because its tab was closed can be sent again
+  const last = loadMessages().at(-1);
+  if (last?.role === 'user' && !last.failed && Date.now() - last.at > REPLY_TIMEOUT_MS * 1.5) {
+    updateMessage(last.id, { failed: 'interrupted' });
+  }
+
+  if (!voiceAvailable()) {
     console.warn('[NeoTab] webkitSpeechRecognition not available');
     return;
   }
@@ -631,391 +734,360 @@ export function initVoiceAssistant(runCommand, setVisualState) {
   recognition.interimResults = true;
 
   recognition.onresult = (e) => {
-    // Process only the latest result
-    const idx = e.resultIndex;
-    const result = e.results[idx];
-    const transcript = result[0].transcript;
-    // While TTS plays, accept only an explicit stop interruption and ignore
-    // everything else so the assistant doesn't react to its own voice.
-    if (isSpeaking && (!result.isFinal || !/\bstop\b/i.test(transcript))) return;
-    if (result.isFinal) {
-      console.log('[NeoTab VA] Heard:', transcript);
-      showTranscript(transcript.trim()); // final version of what you said, held for reading
-      handleUtterance(transcript);
-    } else {
-      showTranscript(transcript + '...');
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const result = e.results[i];
+      const transcript = result[0].transcript.trim();
+      if (!transcript) continue;
+      // While the assistant talks, the mic hears it too. Accept only an
+      // explicit "stop" and ignore the rest so it doesn't answer itself.
+      if (isSpeaking) {
+        if (result.isFinal && /\bstop(?: it| talking| please)?$/.test(normalize(transcript))) stopByVoice();
+        continue;
+      }
+      if (result.isFinal) hearUtterance(transcript);
+      else interim += `${transcript} `;
     }
+    if (interim) showTranscript(`${interim.trim()}...`);
+    chat.onInterim(narrateMode ? '' : interim.trim());
   };
 
   recognition.onerror = (e) => {
     console.warn('[NeoTab VA] Recognition error:', e.error);
-    // "no-speech" is normal — just restart if still in conversation
-    if (e.error === 'no-speech' && conversationActive) return;
-    endConversation();
+    if (e.error === 'no-speech' || !conversationActive) return; // onend restarts it
+    // Close the mic but keep the conversation: only voice has stopped working
+    endVoice();
+    if (e.error !== 'aborted') { // aborted = another tab took the mic
+      dropNotices();
+      addMessage({ role: 'notice', kind: e.error });
+      chat.onChange();
+    }
   };
 
   recognition.onend = () => {
     // Chrome stops continuous recognition sometimes — restart if still active
-    if (conversationActive) {
+    if (conversationActive && !voiceStarting) {
       try { recognition.start(); } catch { /* already running */ }
     }
   };
 
   // Detect active mic name
-  navigator.mediaDevices.enumerateDevices().then(devices => {
+  navigator.mediaDevices?.enumerateDevices().then(devices => {
     const mic = devices.find(d => d.kind === 'audioinput' && d.deviceId === 'default')
       || devices.find(d => d.kind === 'audioinput');
     if (mic && mic.label) {
       micLabel = mic.label.replace(/\s*\(.*\)$/, ''); // strip trailing IDs
     }
-    console.log('[NeoTab VA] Mic:', micLabel);
-  });
-
-  // Click mic indicator to toggle
-  const micBtn = document.getElementById('va-indicator');
-  if (micBtn) {
-    micBtn.addEventListener('click', toggleConversation);
-  }
+  }).catch(() => { /* name is only cosmetic */ });
 }
+
+export const voiceAvailable = () => 'webkitSpeechRecognition' in window;
 
 // ─── Conversation Control ────────────────────────────────────────────────────
 
-function toggleConversation() {
-  if (conversationActive) {
-    dismissConversation();
-  } else {
-    startConversation();
-  }
+export function toggleMic() {
+  if (!recognition) return;
+  if (!conversationActive) startVoice();
+  // In the chat window the mic is just another way to type, so switching it
+  // off is silent. Without the window, ending the conversation says goodbye.
+  else if (chat.isOpen()) endVoice();
+  else sayGoodbye();
 }
 
-async function startConversation(greet = true) {
-  if (conversationActive) return;
+async function startVoice() {
+  const session = ++voiceSession;
   conversationActive = true;
-  isListening = true;
+  voiceStarting = true;
+  emitActivity();
+  dropNotices();
+  chat.onChange();
 
-  // Blur search input if focused
-  if (document.activeElement?.id === 'search-input') {
-    document.activeElement.blur();
-  }
+  if (document.activeElement?.id === 'search-input') document.activeElement.blur();
 
-  setVisualStateFn('SPAWN');
+  visual('SPAWN');
   showTranscript(`MIC: ${micLabel}`);
 
-  // Greet on mic activation; typed chat can activate listening silently.
-  if (greet) {
-    const greeting = await personalityLine('greeting', GREETINGS);
-    if (llmReady()) pushHistory({ role: 'assistant', content: greeting });
-    await speak(greeting);
-  }
-  setVisualStateFn('LISTENING');
-  try {
-    recognition.start();
-  } catch { /* already started */ }
+  const lastUserId = () => loadMessages().findLast(m => m.role === 'user')?.id;
+  const before = lastUserId();
+  const greeting = await personalityLine('greeting', GREETINGS);
+  if (session !== voiceSession) return; // switched off while it was being written
+  // Skip the hello if the user already typed something in the meantime
+  if (lastUserId() === before) await deliver(greeting, [], true);
+  if (session !== voiceSession) return;
+
+  voiceStarting = false;
+  visual('LISTENING');
+  emitActivity();
+  try { recognition.start(); } catch { /* already started */ }
 }
 
-function endConversation() {
+// Close the mic. Never touches saved messages.
+function endVoice() {
+  voiceSession++;
   conversationActive = false;
-  isListening = false;
+  voiceStarting = false;
   narrateMode = false;
   try { recognition.stop(); } catch { /* already stopped */ }
-  chatHistory.length = 0;
-  setVisualStateFn('DESPAWN');
+  if (request?.voice) request.controller.abort();
+  stopSpeaking();
+  chat.onInterim('');
+  visual('DESPAWN');
+  emitActivity();
 }
 
-// ─── Utterance Handler ───────────────────────────────────────────────────────
+// End a voice conversation with a goodbye in the current personality
+async function sayGoodbye() {
+  const session = ++voiceSession;
+  conversationActive = false;
+  voiceStarting = false;
+  narrateMode = false;
+  try { recognition.stop(); } catch { /* already stopped */ }
+  if (request?.voice) request.controller.abort();
+  stopSpeaking();
+  chat.onInterim('');
+  visual('RESPONDING');
+
+  const farewell = await personalityLine('farewell', FAREWELLS);
+  if (session !== voiceSession) return; // mic switched back on meanwhile
+  const speaking = deliver(farewell, [], true);
+  // Voice-only conversations don't carry over into the next one. An open chat
+  // window does: there, "New chat" is what clears the memory.
+  if (!chat.isOpen()) {
+    addMessage({ role: 'divider', text: 'Voice conversation ended' });
+    chat.onChange();
+  }
+  await speaking;
+  setTimeout(() => { if (session === voiceSession) visual('DESPAWN'); }, 400);
+}
+
+function dropNotices() {
+  for (const m of loadMessages()) if (m.role === 'notice') removeMessage(m.id);
+}
+
+// ─── Messages In ─────────────────────────────────────────────────────────────
+
+// Messages are answered strictly one after another, so replies can't cross
+let queue = Promise.resolve();
+let typedPending = false;
+
+function enqueue(job) {
+  queue = queue.then(job).catch(err => console.error('[NeoTab VA]', err));
+  return queue;
+}
+
+// Send a message from the chat window. Returns false if a reply is still being
+// written, so the caller can keep the draft.
+export function sendTyped(text) {
+  const message = text.trim();
+  if (!message || typedPending || request) return false;
+  typedPending = true;
+  stopSpeaking();
+  enqueue(() => respond(message, false)).finally(() => { typedPending = false; });
+  return true;
+}
+
+// Send a message that got no answer again, as the newest one
+export function retryMessage(id) {
+  const message = loadMessages().find(m => m.id === id);
+  if (!message || typedPending || request) return false;
+  removeMessage(id);
+  return sendTyped(message.text);
+}
+
+// Stop the reply being written, or the one being read aloud
+export function stopCurrent() {
+  request?.controller.abort();
+  stopSpeaking();
+}
+
+export function speakMessage(id) {
+  const message = loadMessages().find(m => m.id === id);
+  if (message) speak(message.text);
+}
+
+export function previewVoice() {
+  return speak(`Hi, I'm ${currentPersona().name}. This is how I sound.`);
+}
+
+export function currentPersona() {
+  const id = currentPersonality();
+  return { id, name: personaName(id) };
+}
+
+function hearUtterance(text) {
+  showTranscript(text); // final version of what you said, held for reading
+  if (!narrateMode && isStopPhrase(text)) { stopByVoice(); return; }
+  const session = voiceSession;
+  enqueue(() => (session === voiceSession ? handleUtterance(text) : undefined));
+}
+
+// Interrupt the reply; the conversation stays open
+function stopByVoice() {
+  stopCurrent();
+  chat.onInterim('');
+  if (!conversationActive) return;
+  visual('LISTENING');
+  showTranscript('Listening...');
+}
 
 async function handleUtterance(text) {
-  const t = text.toLowerCase().trim();
-  if (text.trim()) appendChatMessage('user', text.trim());
-
-  // Stop only interrupts the current reply; keep the conversation open.
-  if (/\bstop\b/.test(t)) {
-    stopSpeaking();
-    setVisualStateFn('LISTENING');
-    showTranscript('Listening...');
-    try { recognition.start(); } catch { /* already listening */ }
-    return;
-  }
-
-  // Check for dismiss phrases — process queued commands and close
-  if (isDismiss(t)) {
-    await dismissConversation(); // says goodbye in character, then resets modes
-    return;
-  }
-
-  // Narrate mode — dictation and UI control
   if (narrateMode) {
-    await handleNarrate(text);
+    // Dictated text goes to the notes, not into the conversation
+    if (isDismissPhrase(text) && !/\bthank/i.test(text)) await sayGoodbye();
+    else await handleNarrate(text);
+    return;
+  }
+  if (isDismissPhrase(text)) {
+    syncPersonality();
+    addMessage({ role: 'user', text });
+    chat.onChange();
+    await sayGoodbye();
+    return;
+  }
+  await respond(text, true);
+  if (conversationActive) {
+    visual('LISTENING');
+    showTranscript(narrateMode ? 'NARRATE MODE' : 'Listening...');
+  }
+}
+
+// Save a message, work out what it wants, and answer it
+async function respond(text, voice) {
+  dropNotices();
+  const persona = syncPersonality();
+  const user = addMessage({ role: 'user', text });
+  chat.onChange();
+  chat.onInterim('');
+
+  // Typed slash commands run exactly as written
+  if (!voice && /^\/[a-z]+(?:\s|$)/i.test(text)) {
+    await deliver('', [text], voice);
     return;
   }
 
+  // The keyword matcher is instant, but only safe for spoken commands or when
+  // there is no LLM. Questions always skip it, so "did the Warriors win last
+  // night" isn't mistaken for "/weather night".
   const useLLM = llmReady();
-
-  // Questions skip the keyword matcher and go straight to the LLM, so "did the
-  // Warriors win last night" isn't mistaken for "/weather night". The LLM can
-  // still run commands itself via CMD: lines.
-  const intent = (useLLM && looksLikeQuestion(t)) ? null : parseIntent(text);
+  const intent = (voice || !useLLM) && !looksLikeQuestion(text.toLowerCase().trim()) ? parseIntent(text) : null;
   if (intent) {
-    // Narrate is a VA-internal mode, not a real slash command
-    if (intent.command === '/narrate') {
-      narrateMode = true;
-      setVisualStateFn('RESPONDING');
-      await speak("Narrate mode on. I'll type what you say.");
-      setVisualStateFn('LISTENING');
-      showTranscript('NARRATE MODE');
-      return;
+    await runIntent(intent, voice);
+    return;
+  }
+
+  if (!useLLM) {
+    updateMessage(user.id, { failed: 'setup' });
+    chat.onChange();
+    if (voice) await speakWithOrb('I can only run dashboard commands until you add a Groq key in settings.');
+    return;
+  }
+
+  if (voice) {
+    visual('PROCESSING');
+    showTranscript(`${text} · thinking...`); // keep your question visible while waiting
+  }
+  const result = await askLLM(persona, voice);
+
+  if (result.error) {
+    const { error, detail = '', wait = null } = result;
+    updateMessage(user.id, { failed: error, detail, wait });
+    chat.onChange();
+    if (voice && error !== 'stopped') await speakWithOrb(SPOKEN_ERRORS[error] || "Sorry, I couldn't get a response.");
+    return;
+  }
+  // The chat was cleared while the reply was on its way
+  if (!loadMessages().some(m => m.id === user.id)) return;
+
+  const { text: reply, commands } = parseLLMReply(result.content);
+  await deliver(reply || (commands.length ? '' : '…'), commands, voice, { cut: result.cut, persona });
+}
+
+const SPOKEN_ERRORS = {
+  auth: "Groq didn't accept your API key. Check it in settings.",
+  rate: "I've hit Groq's free limit. Give it a minute.",
+  network: "I can't reach Groq. Check your connection.",
+  timeout: 'That took too long. Try again.',
+};
+
+async function speakWithOrb(text) {
+  visual('RESPONDING');
+  await speak(text);
+}
+
+// Show a reply, run its commands and speak it when that's wanted
+async function deliver(text, commands, voice, { cut = false, persona = currentPersonality() } = {}) {
+  const name = personaName(persona); // whoever was asked, even if switched since
+  const message = addMessage({
+    role: 'assistant', text, persona, name,
+    ...(commands.length && { actions: commands.map(cmd => ({ cmd, state: 'pending' })) }),
+    ...(cut && { cut }),
+  });
+  chat.onChange();
+
+  const speech = voice ? speakWithOrb(text || 'Done.')
+    : text && chat.readAloud() ? void speak(text) // the next message may interrupt it
+    : null;
+  const results = await Promise.all(commands.map(runAction));
+  if (results.length) {
+    updateMessage(message.id, {
+      actions: commands.map((cmd, i) => ({
+        cmd,
+        state: results[i]?.action === 'error' ? 'error' : 'done',
+        result: results[i]?.message || '',
+      })),
+    });
+    chat.onChange();
+  }
+  await speech;
+}
+
+// Dashboard commands, plus the two that only the assistant has
+async function runAction(command) {
+  try {
+    const [name, ...rest] = command.trim().split(/\s+/);
+    if (/^\/canceltimer$/i.test(name)) {
+      return cancelTimer()
+        ? { action: 'success', message: 'TIMER CANCELLED' }
+        : { action: 'error', message: 'NO TIMER IS RUNNING' };
     }
-    // Cancel timer — internal command
-    if (intent.command === '/canceltimer') {
-      setVisualStateFn('RESPONDING');
-      const cancelled = cancelTimer();
-      const said = cancelled ? 'Timer cancelled.' : 'No timer is running.';
-      recordExchange(text, said);
-      await speak(said);
-      setVisualStateFn('LISTENING');
-      showTranscript('Listening...');
-      return;
+    if (/^\/switchtab$/i.test(name)) {
+      const tab = findTab(rest.join(' '));
+      if (!tab) return { action: 'error', message: 'TAB NOT FOUND' };
+      switchTab(tab.id);
+      return { action: 'success', message: `SWITCHED TO ${tab.name}` };
     }
-    // Switch tab — internal command, not a real slash command
-    if (intent.command === '/switchtab') {
-      const tabs = getTabList();
-      const num = parseInt(intent.tabTarget, 10);
-      let tab;
-      if (!isNaN(num) && num >= 1 && num <= tabs.length) {
-        tab = tabs[num - 1];
-      } else {
-        tab = tabs.find(t => t.name.toLowerCase() === intent.tabTarget);
-      }
-      setVisualStateFn('RESPONDING');
-      if (tab) switchTab(tab.id);
-      const said = tab ? `Switched to ${tab.name}.` : `Couldn't find that tab.`;
-      recordExchange(text, said);
-      await speak(said);
-      setVisualStateFn('LISTENING');
-      showTranscript('Listening...');
-      return;
-    }
-    const response = buildResponse(intent);
-    setVisualStateFn('RESPONDING');
-    const [, result] = await Promise.all([
-      speak(`Got it. ${response}`),
-      runCommandFn(intent.command),
-    ]);
+    const result = await runCommandFn(command);
     if (result?.html) showCommandResult(result);
-    // Log it in the same CMD format the LLM uses, plus the dashboard's result
-    recordExchange(text, `Got it. ${response}\nCMD: ${intent.command}` + (result?.message ? `\nResult: ${result.message}` : ''));
-    // Stay in LISTENING for more commands
-    setVisualStateFn('LISTENING');
-    showTranscript('Listening...');
-  } else if (useLLM) {
-    // LLM — answers questions (with web search) or decides which commands to run
-    setVisualStateFn('RESPONDING');
-    showTranscript(`${text.trim()} · thinking...`); // keep your question visible while waiting
-    const reply = await askLLM(text);
-    const { spoken, commands } = reply ? parseLLMReply(reply) : { spoken: '', commands: [] };
-    if (spoken || commands.length) {
-      const [, ...results] = await Promise.all([
-        speak(spoken || 'Done.'),
-        ...commands.map(cmd => runCommandFn(cmd)),
-      ]);
-      results.forEach(r => { if (r?.html) showCommandResult(r); });
-      // Add the dashboard's results to the reply already in history (askLLM stored it)
-      const notes = results.filter(r => r?.message).map(r => `Result: ${r.message}`);
-      const last = chatHistory[chatHistory.length - 1];
-      if (notes.length && last?.role === 'assistant') last.content += '\n' + notes.join('\n');
-    } else {
-      await speak("Sorry, I couldn't get a response.");
+    return result;
+  } catch (err) {
+    console.error('[NeoTab VA] Command failed:', command, err);
+    return { action: 'error', message: 'COMMAND FAILED' };
+  }
+}
+
+// By number (1 = first) or by name
+function findTab(target) {
+  const tabs = getTabList();
+  const wanted = target.trim().toLowerCase();
+  return (/^\d+$/.test(wanted) && tabs[wanted - 1]) || tabs.find(t => t.name.toLowerCase() === wanted);
+}
+
+async function runIntent(intent, voice) {
+  if (intent.command === '/narrate') {
+    if (!voice) {
+      await deliver('Dictation works by voice. Turn on the mic, open your notes and say "start narrating".', [], false);
+      return;
     }
-    setVisualStateFn('LISTENING');
-    showTranscript('Listening...');
+    narrateMode = true;
+    await deliver("Narrate mode on. I'll type what you say.", [], true);
+  } else if (intent.command === '/canceltimer') {
+    await deliver(getTimerState().active ? 'Timer cancelled.' : 'No timer is running.', ['/canceltimer'], voice);
+  } else if (intent.command === '/switchtab') {
+    const tab = findTab(intent.tabTarget);
+    await deliver(tab ? `Switched to ${tab.name}.` : "Couldn't find that tab.", [`/switchtab ${intent.tabTarget}`], voice);
   } else {
-    // No LLM — fall back to "didn't catch that"
-    const now = Date.now();
-    if (now - lastMissTime > 4000) {
-      lastMissTime = now;
-      setVisualStateFn('RESPONDING');
-      await speak("I didn't catch that, try again");
-    }
-    setVisualStateFn('LISTENING');
-    showTranscript('Listening...');
+    await deliver(`Got it. ${buildResponse(intent)}.`, [intent.command], voice);
   }
-}
-
-export async function submitAssistantText(text) {
-  const message = text.trim();
-  if (!message) return;
-  if (isSpeaking) stopSpeaking();
-  if (!conversationActive) await startConversation(false);
-  await handleUtterance(message);
-}
-
-function appendChatMessage(role, text) {
-  const list = document.getElementById('va-chat-messages');
-  if (!list) return;
-  const message = document.createElement('article');
-  message.className = `va-chat-message ${role}`;
-  const label = document.createElement('span');
-  label.className = 'va-chat-role';
-  label.textContent = role === 'user' ? 'YOU' : 'NEO';
-  const body = document.createElement('div');
-  body.className = 'va-chat-body';
-  if (role === 'assistant') renderAssistantMessage(body, text);
-  else {
-    const paragraph = document.createElement('p');
-    paragraph.textContent = text;
-    body.appendChild(paragraph);
-  }
-  message.append(label, body);
-  list.appendChild(message);
-  list.scrollTop = list.scrollHeight;
-}
-
-function renderAssistantMessage(container, text) {
-  // Some models put numbered items on one long line; split those into real
-  // list rows before parsing the message blocks.
-  const lines = text.replace(/\r/g, '').replace(/\s+(?=\d+[.)]\s+)/g, '\n').split('\n');
-  let paragraph = [];
-  let list = null;
-  let listType = '';
-
-  const flushParagraph = () => {
-    if (!paragraph.length) return;
-    const p = document.createElement('p');
-    appendInlineChatText(p, paragraph.join(' '));
-    container.appendChild(p);
-    paragraph = [];
-  };
-  const closeList = () => {
-    list = null;
-    listType = '';
-  };
-
-  for (let i = 0; i < lines.length; i++) {
-    const rawLine = lines[i];
-    const line = rawLine.trim();
-    if (line.startsWith('```')) {
-      flushParagraph();
-      closeList();
-      const codeLines = [];
-      while (i + 1 < lines.length) {
-        const next = lines[++i];
-        if (next.trim().startsWith('```')) break;
-        codeLines.push(next);
-      }
-      const pre = document.createElement('pre');
-      const code = document.createElement('code');
-      code.textContent = codeLines.join('\n');
-      pre.appendChild(code);
-      container.appendChild(pre);
-      continue;
-    }
-    if (!line) {
-      flushParagraph();
-      closeList();
-      continue;
-    }
-
-    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
-      flushParagraph();
-      closeList();
-      const table = document.createElement('table');
-      const headers = line.split('|').map(cell => cell.trim()).filter(Boolean);
-      const head = document.createElement('thead');
-      const headRow = document.createElement('tr');
-      headers.forEach(value => {
-        const th = document.createElement('th');
-        appendInlineChatText(th, value);
-        headRow.appendChild(th);
-      });
-      head.appendChild(headRow);
-      table.appendChild(head);
-      i++;
-      const rows = document.createElement('tbody');
-      while (i + 1 < lines.length && lines[i + 1].includes('|') && lines[i + 1].trim()) {
-        const row = document.createElement('tr');
-        lines[++i].split('|').map(cell => cell.trim()).filter(Boolean).forEach(value => {
-          const td = document.createElement('td');
-          appendInlineChatText(td, value);
-          row.appendChild(td);
-        });
-        rows.appendChild(row);
-      }
-      table.appendChild(rows);
-      container.appendChild(table);
-      continue;
-    }
-
-    const heading = line.match(/^(#{1,3})\s+(.+)/);
-    if (heading) {
-      flushParagraph();
-      closeList();
-      const h = document.createElement(`h${Math.min(heading[1].length + 1, 4)}`);
-      appendInlineChatText(h, heading[2]);
-      container.appendChild(h);
-      continue;
-    }
-
-    const item = line.match(/^(?:([-*+])|(\d+)[.)])\s+(.+)/);
-    if (item) {
-      flushParagraph();
-      const nextType = item[2] ? 'ol' : 'ul';
-      if (!list || listType !== nextType) {
-        closeList();
-        list = document.createElement(nextType);
-        listType = nextType;
-        container.appendChild(list);
-      }
-      const li = document.createElement('li');
-      appendInlineChatText(li, item[3]);
-      list.appendChild(li);
-      continue;
-    }
-
-    closeList();
-    paragraph.push(line);
-  }
-  flushParagraph();
-}
-
-function appendInlineChatText(parent, text) {
-  const tokenPattern = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*]+\*|https?:\/\/[^\s<>]+|www\.[^\s<>]+)/g;
-  let last = 0;
-  for (const match of text.matchAll(tokenPattern)) {
-    parent.appendChild(document.createTextNode(text.slice(last, match.index)));
-    const token = match[0];
-    const markdownLink = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-    if (markdownLink) {
-      appendChatLink(parent, markdownLink[2], markdownLink[1]);
-    } else if (token.startsWith('**') || token.startsWith('__')) {
-      const strong = document.createElement('strong');
-      strong.textContent = token.slice(2, -2);
-      parent.appendChild(strong);
-    } else if (token.startsWith('*')) {
-      const em = document.createElement('em');
-      em.textContent = token.slice(1, -1);
-      parent.appendChild(em);
-    } else if (token.startsWith('`')) {
-      const code = document.createElement('code');
-      code.textContent = token.slice(1, -1);
-      parent.appendChild(code);
-    } else {
-      const cleanUrl = token.replace(/[.,!?;:]+$/, '');
-      const trailing = token.slice(cleanUrl.length);
-      appendChatLink(parent, cleanUrl, cleanUrl);
-      if (trailing) parent.appendChild(document.createTextNode(trailing));
-    }
-    last = match.index + token.length;
-  }
-  parent.appendChild(document.createTextNode(text.slice(last)));
-}
-
-function appendChatLink(parent, href, label) {
-  const link = document.createElement('a');
-  link.href = href.startsWith('www.') ? `https://${href}` : href;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.textContent = label;
-  parent.appendChild(link);
 }
 
 // True for questions ("did the warriors win", "what's the weather in Tokyo").
@@ -1028,23 +1100,26 @@ function looksLikeQuestion(t) {
   return /^(?:did|do|does|what|whats|who|whos|when|where|why|how|is|are|was|were|will|would|should|which|whose|tell me|search|look up|google|find out)\b/.test(s);
 }
 
-function isDismiss(t) {
-  return /\b(that'?s\s*all|done|goodbye|bye|go away|thanks|thank you|dismiss|nevermind|never\s*mind|shut down|stop)\b/.test(t);
+// ─── Spoken Controls ─────────────────────────────────────────────────────────
+// These match only when the phrase is ALL that was said, so "how do I stop a
+// container" and "what have I done wrong" stay ordinary questions.
+
+function normalize(text) {
+  return text.toLowerCase().replace(/[’‘]/g, "'").replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-async function dismissConversation() {
-  stopSpeaking();
-  conversationActive = false;
-  isListening = false;
-  try { recognition.stop(); } catch { /* already stopped */ }
+const FILLER = /\b(?:ok|okay|alright|all right|hey|well|so|no|nope|yeah|yes|cool|great|awesome|perfect|please|now|for now|just|then|a lot|very much|so much|man|buddy|neo|earl|jeeves|coach)\b/g;
+const stripFiller = (t) => t.replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
 
-  setVisualStateFn('RESPONDING');
-  // Goodbye in the current personality, then reset
-  const farewell = await personalityLine('farewell', FAREWELLS);
-  chatHistory.length = 0;
-  narrateMode = false;
-  await speak(farewell);
-  setTimeout(() => setVisualStateFn('DESPAWN'), 400);
+function isStopPhrase(text) {
+  return /^(?:stop(?: (?:it|that|talking|speaking))?|be quiet|quiet|hush|shut up)$/.test(stripFiller(normalize(text)));
+}
+
+function isDismissPhrase(text) {
+  if (text.includes('?')) return false;
+  const t = normalize(text);
+  const DISMISS = /\b(?:that's all|thats all|that is all|that'll be all|that will be all|i'm done|im done|we're done|all done|done|good ?bye|bye bye|bye|good night|go away|thanks|thank you|dismiss(?:ed)?|never ?mind|shut down|see you(?: later)?|see ya(?: later)?)\b/g;
+  return DISMISS.test(t) && stripFiller(t.replace(DISMISS, ' ')) === '';
 }
 
 // ─── Transcript Display ─────────────────────────────────────────────────────
@@ -1060,8 +1135,8 @@ let transcriptClearTimer = null;
 let pendingStatusTimer = null;
 
 function showTranscript(text) {
-  const el = document.querySelector('.va-status-text');
-  if (!el) return;
+  const el = document.getElementById('va-status');
+  if (!el || !orbVisible) return; // the HUD line belongs to voice conversations
 
   const isStatus = STATUS_TEXTS.has(text);
   const now = Date.now();
@@ -1115,14 +1190,14 @@ function buildResponse(intent) {
 // ─── Narrate Mode ────────────────────────────────────────────────────────────
 
 async function handleNarrate(text) {
-  const t = text.toLowerCase().trim();
+  const t = normalize(text);
 
   // Exit narrate mode
-  if (/^(stop narrating|exit narrate|end narrate|stop dictating)$/.test(t)) {
+  if (isStopPhrase(t) || /^(?:stop|exit|end|quit) (?:narrat\w*|dictat\w*)(?: mode)?$/.test(t)) {
     narrateMode = false;
-    setVisualStateFn('RESPONDING');
+    visual('RESPONDING');
     await speak('Narrate mode off.');
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     showTranscript('Listening...');
     return;
   }
@@ -1132,9 +1207,9 @@ async function handleNarrate(text) {
   if (searchMatch) {
     const query = searchMatch[1];
     narrateSearch(query);
-    setVisualStateFn('RESPONDING');
+    visual('RESPONDING');
     await speak(`Searching for ${query}`);
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     showTranscript('Listening...');
     return;
   }
@@ -1142,7 +1217,7 @@ async function handleNarrate(text) {
   // Open/close notes
   if (/^(open notes|close notes)$/.test(t)) {
     await runCommandFn('/notes');
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     showTranscript('Listening...');
     return;
   }
@@ -1150,9 +1225,9 @@ async function handleNarrate(text) {
   // New tab
   if (/^(new tab|add tab|create tab)$/.test(t)) {
     addTab();
-    setVisualStateFn('RESPONDING');
+    visual('RESPONDING');
     await speak('New tab created.');
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     showTranscript('Listening...');
     return;
   }
@@ -1161,25 +1236,16 @@ async function handleNarrate(text) {
   const tabMatch = t.match(/^(?:switch|go)\s+(?:to\s+)?tab\s+(.+)/);
   if (tabMatch) {
     const target = tabMatch[1].trim();
-    const tabs = getTabList();
-    // Try by number first (1-indexed)
-    const num = parseInt(target, 10);
-    let tab;
-    if (!isNaN(num) && num >= 1 && num <= tabs.length) {
-      tab = tabs[num - 1];
-    } else {
-      // Match by name (case-insensitive)
-      tab = tabs.find(t => t.name.toLowerCase() === target);
-    }
+    const tab = findTab(target);
     if (tab) {
       switchTab(tab.id);
-      setVisualStateFn('RESPONDING');
+      visual('RESPONDING');
       await speak(`Switched to ${tab.name}.`);
     } else {
-      setVisualStateFn('RESPONDING');
+      visual('RESPONDING');
       await speak(`Couldn't find that tab.`);
     }
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     showTranscript('Listening...');
     return;
   }
@@ -1188,39 +1254,29 @@ async function handleNarrate(text) {
   if (/^(new line|next line|line break)$/.test(t)) {
     narrateToNotes('\n');
     showTranscript('New line');
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     return;
   }
 
   // Delete last dictated text
   if (/^(delete that|erase that|undo that|undo|remove that)$/.test(t)) {
-    const ta = document.getElementById('notes-textarea');
-    if (ta && lastNarrated) {
-      const idx = ta.value.lastIndexOf(lastNarrated);
-      if (idx !== -1) {
-        // Remove the text and any leading space we added
-        const before = ta.value.substring(0, idx);
-        const after = ta.value.substring(idx + lastNarrated.length);
-        ta.value = before.replace(/ $/, '') + after;
-        ta.dispatchEvent(new Event('input'));
-      }
-      lastNarrated = '';
-    }
+    undoNarration();
     showTranscript('Deleted');
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     return;
   }
 
   // Clear note
   if (/^(clear note|clear this|erase)$/.test(t)) {
-    const ta = document.getElementById('notes-textarea');
-    if (ta) {
-      ta.value = '';
-      ta.dispatchEvent(new Event('input'));
+    const editor = openNotesEditor();
+    if (editor) {
+      editor.replaceChildren();
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      lastNarrated = '';
     }
-    setVisualStateFn('RESPONDING');
+    visual('RESPONDING');
     await speak('Note cleared.');
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     showTranscript('Listening...');
     return;
   }
@@ -1229,9 +1285,9 @@ async function handleNarrate(text) {
   if (narrateToNotes(text)) {
     showTranscript(text);
   } else {
-    setVisualStateFn('RESPONDING');
+    visual('RESPONDING');
     await speak('Open notes first so I can write there.');
-    setVisualStateFn('LISTENING');
+    visual('LISTENING');
     showTranscript('Listening...');
   }
 }
@@ -1244,17 +1300,41 @@ function narrateSearch(query) {
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 }
 
+// The notes editor, only while the notes window is open, with the caret at its end
+function openNotesEditor() {
+  const editor = document.getElementById('notes-editor');
+  if (!editor || !document.getElementById('notes-overlay')?.classList.contains('open')) return null;
+  editor.focus();
+  const selection = window.getSelection();
+  selection.selectAllChildren(editor);
+  selection.collapseToEnd();
+  return editor;
+}
+
 function narrateToNotes(text) {
-  const ta = document.getElementById('notes-textarea');
-  if (!ta) return false;
-  const isNewline = text === '\n';
-  if (!isNewline && ta.value && !ta.value.endsWith('\n')) {
-    ta.value += ' ';
+  const editor = openNotesEditor();
+  if (!editor) return false;
+  if (text === '\n') {
+    document.execCommand('insertParagraph');
+    lastNarrated = '';
+  } else {
+    const needsSpace = lastNarrated || /\S$/.test(editor.innerText);
+    lastNarrated = (needsSpace ? ' ' : '') + text;
+    document.execCommand('insertText', false, lastNarrated);
   }
-  ta.value += isNewline ? '\n' : text;
-  ta.dispatchEvent(new Event('input'));
-  lastNarrated = isNewline ? '\n' : text;
   return true;
+}
+
+// Remove the last dictated piece, if it is still at the end of the note
+function undoNarration() {
+  const editor = lastNarrated && openNotesEditor();
+  if (!editor) return;
+  const selection = window.getSelection();
+  for (let i = 0; i < lastNarrated.length; i++) selection.modify('extend', 'backward', 'character');
+  const same = (s) => s.replace(/\u00a0/g, ' ');
+  if (same(selection.toString()) === same(lastNarrated)) document.execCommand('delete');
+  selection.collapseToEnd();
+  lastNarrated = '';
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

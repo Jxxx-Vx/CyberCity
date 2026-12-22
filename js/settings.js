@@ -228,7 +228,9 @@ export function initSettings() {
             opt.textContent = o.label;
             select.appendChild(opt);
           }
-          const sv = saved[s.id] !== undefined ? saved[s.id] : s.default;
+          // Read again: this also runs when the browser's voices finish loading,
+          // which can be after the user has picked something else
+          const sv = getSetting(s.id) || s.default;
           if ([...select.options].some(o => o.value === sv)) select.value = sv;
         };
         populate();
@@ -643,6 +645,7 @@ function saveAll() {
   const texts = cachedTexts || document.querySelectorAll('.setting-text');
   const toggles = cachedToggles || document.querySelectorAll('.setting-checkbox');
   const data = {};
+  const previous = loadSaved();
   sliders.forEach(s => {
     data[s.dataset.settingId] = parseFloat(s.value);
   });
@@ -654,11 +657,33 @@ function saveAll() {
   });
   const selects = cachedSelects || document.querySelectorAll('.setting-select');
   selects.forEach(s => {
-    data[s.dataset.settingId] = s.value;
+    const id = s.dataset.settingId;
+    // Browser voices load late; an empty list doesn't mean the choice is gone
+    data[id] = id === 'fallback-voice' && !s.options.length ? previous[id] : s.value;
   });
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch { /* ignore */ }
+}
+
+// Change a setting from outside the panel. Goes through the panel's own control,
+// because saveAll() writes whatever the controls show.
+export function setSetting(id, value) {
+  const control = document.querySelector(`#settings-sliders [data-setting-id="${id}"]`);
+  if (!control) return;
+  if (control.type === 'checkbox') control.checked = !!value;
+  else control.value = value;
+  control.dispatchEvent(new Event(control.type === 'range' ? 'input' : 'change', { bubbles: true }));
+  clearTimeout(saveDebounceTimer);
+  saveAll();
+}
+
+// A setting's range (sliders) or choices (dropdowns), for showing it elsewhere
+export function describeSetting(id) {
+  const { min, max, step } = SETTINGS.find(s => s.id === id) || {};
+  const control = document.querySelector(`#settings-sliders [data-setting-id="${id}"]`);
+  const options = [...(control?.options || [])].map(o => ({ value: o.value, label: o.textContent }));
+  return { min, max, step, options };
 }
 
 // Expose settings reader for other modules

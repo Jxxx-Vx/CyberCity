@@ -175,13 +175,11 @@ Type `/` in the search bar to see every command:
 
 ![Voice assistant orb](docs/screenshots/voice-assistant.jpg)
 
-Click the **🎤 mic** in the bottom-left corner to start talking. Chrome will ask for microphone permission the first time. Say "bye", "that's all" or "thanks" (or click the mic again) to end the conversation.
-
-Use the **conversation layout** button in the top-right toolbar to switch to a compact dashboard beside a chat panel. Type messages and press Enter, or keep using the mic for voice; the chat shares the assistant's conversation and command handling. The layout choice is remembered on this device.
+Click the **🎤 mic** in the bottom-left corner to start talking. Chrome will ask for microphone permission the first time. Say "stop" to interrupt a reply, and "bye", "that's all" or "thanks" (or click the mic again) to end the conversation.
 
 - **Built-in commands work without any setup.** For example: "make it rain", "set a timer for 5 minutes", "add buy milk to my list", "start a pomodoro", "open my notes", "flip a coin".
 - **With Groq turned on,** you can have a real conversation:
-  - It remembers the last 30 messages of the current conversation, so follow-up questions work.
+  - It remembers up to the last 30 messages of the current conversation, so follow-up questions work.
   - It searches the web for live questions, such as *"Did the Warriors win last night?"*.
   - It can tell questions apart from commands. Asking about "last night" answers the question; it doesn't switch the city to night.
   - It can run dashboard actions for you mid-conversation (weather, timers, todos, notes, visualizer).
@@ -192,6 +190,22 @@ Use the **conversation layout** button in the top-right toolbar to switch to a c
   - "new line"
   - "delete that"
   - "stop narrating"
+
+### Chat window
+
+![Chat window beside the dashboard](docs/screenshots/chat.jpg)
+
+Click the **chat layout** button in the top-right toolbar to open a chat beside the dashboard. It needs a [Groq key](#1-voice-assistant-brain-groq-free) for conversation; commands work without one.
+
+- **Typing never turns on the mic.** Press Enter to send, Shift+Enter for a new line, and Esc to stop a reply.
+- **Replies are formatted:** headings, lists, tables, links, and code blocks with a copy button.
+- **Run commands** by asking ("make it snow") or typing them (`/weather snow`). Each one shows its result in the chat.
+- **Talk instead** with the **Talk** button in the message box. Spoken and typed messages share one conversation.
+- **Switch personality** by clicking a colored tile at the top, or create one with **+**.
+- **Change the voice** without leaving the chat: the voice button opens a drawer with ElevenLabs or browser voices, the model, speed and other sliders, and a sample button.
+- **Search** lets the assistant look things up on the web. **Read aloud** speaks replies to typed messages too; it is off by default.
+- **Your conversation is kept** when you open a new tab. **New chat** clears it, with an Undo.
+- Switching personality starts a fresh memory, marked by a line in the chat.
 
 ### Personalities
 
@@ -275,7 +289,7 @@ The ⚙ gear opens these sections:
 |---------|-----|
 | Normal Chrome new tab still shows | Make sure NeoTab is enabled in `chrome://extensions`, and choose **Keep it** if Chrome asks about the new tab page. Other new-tab extensions can override it, so disable them. |
 | Choppy or slow city | Lower **FPS Cap** and **Bloom** in **Settings → Visual**. Make sure hardware acceleration is on in `chrome://settings/system`. |
-| "Sorry, I couldn't get a response." | Check that your Groq key is correct and **Groq Chat** is on. Free-tier rate limits reset within a minute. |
+| The assistant doesn't answer | The chat window shows the reason under your message, with a **Try again** button. Usually the Groq key is wrong, **Groq Chat** is off, or you've reached the free limit. |
 | Voice assistant doesn't hear you | Allow microphone access for the page (click the icon in the address bar). Speech recognition needs an internet connection. |
 | Robotic voice | Your ElevenLabs key is missing, wrong or out of credits, so NeoTab is using the browser voice. |
 | Spotify won't connect | The Redirect URI must exactly match `https://<your-extension-id>.chromiumapp.org/`, including the trailing slash. |
@@ -296,6 +310,8 @@ NeoTab has no server and no analytics. Everything is stored in your browser on y
 | `neotab-notes` | localStorage | Notes tabs |
 | `neotab-personalities` | localStorage | Your custom personalities |
 | `neotab-el-voices` | localStorage | Your saved ElevenLabs voices |
+| `neotab-va-chat` | localStorage | Your conversation with the assistant (last 200 messages) |
+| `neotab-chat-*` | localStorage | Chat window open or closed, read aloud on or off |
 | `spotify_*` | chrome.storage.local | Spotify sign-in tokens |
 
 Network calls only go to the services each feature needs: Google Suggest (search suggestions), wttr.in (weather), Yahoo Finance (tickers), QR Server and is.gd (commands), Groq and ElevenLabs (only when you add keys), and Spotify (only when you connect). Your API keys are sent only to their own service.
@@ -334,6 +350,10 @@ Network calls only go to the services each feature needs: Google Suggest (search
 │   ├── viz-renderer.js      # Draws the visualizer styles (canvas, no dependencies)
 │   ├── ai-voice.js          # Voice assistant: speech, Groq, commands, TTS
 │   ├── ai-visual.js         # Voice assistant orb
+│   ├── va-chat.js           # Chat window
+│   ├── chat-controls.js     # Personality tiles and voice drawer in the chat window
+│   ├── chat-store.js        # Saved conversation and what the assistant remembers
+│   ├── markdown.js          # Formats assistant replies safely
 │   ├── personalities.js     # Custom personality storage and import
 │   ├── settings.js          # Settings panel
 │   ├── cursor.js            # Custom cursor

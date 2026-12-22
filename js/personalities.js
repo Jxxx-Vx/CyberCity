@@ -12,6 +12,13 @@ export const BUILTIN_PERSONALITIES = [
   { id: 'coach',   name: 'Hype Coach' },
 ];
 
+// The character's own name, as shown in the chat window
+const PERSONA_NAMES = { default: 'Neo', boomer: 'Earl', butler: 'Jeeves', coach: 'Coach' };
+
+export function personaName(id) {
+  return PERSONA_NAMES[id] || findCustomPersonality(id)?.name || PERSONA_NAMES.default;
+}
+
 export const MAX_DESCRIPTION_LENGTH = 3000; // keeps each request well inside Groq's free-tier token budget
 
 // [{ id: 'custom-<timestamp>', name, description }]

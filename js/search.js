@@ -80,6 +80,7 @@ export function initSearch() {
     // settings inputs, notes scratchpad, etc.)
     const el = document.activeElement;
     if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+    if (el?.closest('#va-chat-panel')) return; // the chat window handles its own typing
     input.focus();
   });
 
