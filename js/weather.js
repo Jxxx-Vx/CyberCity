@@ -340,7 +340,7 @@ const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 
 function onClickLightning(e) {
-  if (!lightningActive || !camera) return;
+  if (!lightningActive || !camera || e.defaultPrevented) return; // prevented: it ended a drag
   // Convert screen click to normalized device coordinates
   mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
   mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;

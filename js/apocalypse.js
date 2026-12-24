@@ -88,7 +88,7 @@ function ensureMaterials() {
 }
 
 function onApocalypseClick(e) {
-  if (!active || !camera) return;
+  if (!active || !camera || e.defaultPrevented) return; // prevented: it ended a drag
 
   _mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
   _mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;

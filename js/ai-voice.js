@@ -441,6 +441,7 @@ const FALLBACK_VOICE = 'Google US English';
 let cachedVoice = null;
 let ttsAudioCtx = null; // Reusable AudioContext for TTS analyser
 let activeTtsAudio = null;
+let setTtsVolume = null; // changes the volume of the ElevenLabs reply being spoken
 let activeTtsUrl = null;
 let activeTtsResolve = null;
 let ttsRequestId = 0;
@@ -504,10 +505,11 @@ async function speak(text) {
     if (apiKey) {
       try {
         await speakElevenLabs(speechText, apiKey, voiceId, requestId);
+        if (requestId === ttsRequestId) chat.onVoiceProblem(null); // it works (again)
         return;
       } catch (err) {
         console.warn('[NeoTab VA] ElevenLabs failed, falling back to browser TTS:', err.message);
-        chat.onVoiceProblem(err.message);
+        chat.onVoiceProblem(err);
       }
     }
 
@@ -520,6 +522,11 @@ async function speak(text) {
     }
   }
 }
+
+// The volume slider also works while a reply is being spoken
+document.addEventListener('input', (e) => {
+  if (e.target.dataset?.settingId === 'elevenlabs-volume') setTtsVolume?.(parseFloat(e.target.value));
+});
 
 // Preprocess text for more expressive ElevenLabs delivery
 function expressiveText(text) {
@@ -536,6 +543,19 @@ function expressiveText(text) {
   // Add pause before question marks for natural uptick
   t = t.replace(/([^\s])\?/g, '$1... ?');
   return t;
+}
+
+// ElevenLabs' own explanation: { detail: { code or status, message } }, a plain
+// text, or a list of things wrong with the request
+function errorReason(body) {
+  try {
+    const { detail } = JSON.parse(body);
+    if (typeof detail === 'string') return { reason: detail };
+    const { code, status, message, msg } = (Array.isArray(detail) ? detail[0] : detail) ?? {};
+    return { code: code || status, reason: message || msg };
+  } catch {
+    return {};
+  }
 }
 
 function speakElevenLabs(text, apiKey, voiceId, requestId) {
@@ -567,7 +587,7 @@ function speakElevenLabs(text, apiKey, voiceId, requestId) {
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
         console.error('[NeoTab VA] ElevenLabs error body:', errBody);
-        reject(new Error(`ElevenLabs ${res.status}: ${res.statusText}`));
+        reject(Object.assign(new Error(`ElevenLabs ${res.status}: ${res.statusText}`), { status: res.status, ...errorReason(errBody) }));
         return;
       }
 
@@ -578,6 +598,7 @@ function speakElevenLabs(text, apiKey, voiceId, requestId) {
       const audio = new Audio(url);
       activeTtsAudio = audio;
       activeTtsResolve = resolve;
+      setTtsVolume = (v) => { audio.volume = v; };
 
       // Pipe audio through analyser so the orb reacts to VA speech
       try {
@@ -588,11 +609,16 @@ function speakElevenLabs(text, apiKey, voiceId, requestId) {
         node.fftSize = 512;
         node.smoothingTimeConstant = 0.3;
         source.connect(node);
-        node.connect(ttsAudioCtx.destination);
+        // After the analyser, so the orb moves the same at any volume
+        const gain = ttsAudioCtx.createGain();
+        node.connect(gain);
+        gain.connect(ttsAudioCtx.destination);
+        setTtsVolume = (v) => { gain.gain.value = v; };
         setTTSAnalyser(node);
       } catch (e) {
         console.warn('[NeoTab VA] TTS analyser setup failed:', e);
       }
+      setTtsVolume(getSetting('elevenlabs-volume'));
 
       audio.onended = () => {
         URL.revokeObjectURL(url);

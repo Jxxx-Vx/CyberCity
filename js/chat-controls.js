@@ -56,7 +56,7 @@ export function refreshControls() {
 
 const DRAWER_SETTINGS = [
   'elevenlabs-enabled', 'elevenlabs-voice', 'elevenlabs-model', 'elevenlabs-speed', 'elevenlabs-stability',
-  'elevenlabs-similarity', 'elevenlabs-style', 'fallback-voice', 'voice-rate', 'voice-pitch', 'voice-volume',
+  'elevenlabs-similarity', 'elevenlabs-style', 'elevenlabs-volume', 'fallback-voice', 'voice-rate', 'voice-pitch', 'voice-volume',
 ];
 const drawerKey = () => JSON.stringify([
   DRAWER_SETTINGS.map(id => [getSetting(id), describeSetting(id).options.map(o => o.label)]),
@@ -136,13 +136,24 @@ function toggleDrawer(open) {
   if (open) renderDrawer();
 }
 
-export function showVoiceProblem(message) {
-  const code = message.match(/ElevenLabs (\d{3})/)?.[1];
-  problem = code === '401' ? "ElevenLabs didn't accept the API key, so the browser voice was used."
-    : code === '402' || code === '429' ? 'ElevenLabs is out of credits or busy, so the browser voice was used.'
-    : code === '400' || code === '404' || code === '422' ? "ElevenLabs couldn't use this voice with this model, so the browser voice was used."
-    : "ElevenLabs didn't answer, so the browser voice was used.";
+// `err` is what went wrong with ElevenLabs, or null once it works again
+export function showVoiceProblem(err) {
+  problem = err ? `${explain(err)} The browser voice was used.` : '';
   syncDrawer();
+}
+
+function explain({ status, code, reason = '' }) {
+  if (code === 'quota_exceeded' || code === 'insufficient_credits') {
+    const [, left, needed] = reason.match(/([\d,]+) credits remaining.*?([\d,]+) credits are required/) || [];
+    const numbers = needed ? ` (${left} left, ${needed} needed)` : '';
+    return /API key/i.test(reason)
+      ? `This ElevenLabs key has reached its credit limit${numbers}. You can raise the limit in ElevenLabs.`
+      : `Your ElevenLabs account doesn't have enough credits${numbers}.`;
+  }
+  if (code === 'invalid_api_key' || (status === 401 && !reason)) return "ElevenLabs didn't accept the API key.";
+  if (reason) return `ElevenLabs said: “${reason.length > 220 ? `${reason.slice(0, 220)}…` : reason}”`;
+  if (status) return `ElevenLabs returned an error (${status}).`;
+  return "ElevenLabs couldn't be reached or its audio didn't play.";
 }
 
 function renderDrawer() {
@@ -187,6 +198,7 @@ function renderDrawer() {
       picker('elevenlabs-voice', 'Voice'),
       link('Add or remove voices', () => hooks.openSettings('voice', '.voice-list input')),
       picker('elevenlabs-model', 'Model'),
+      slider('elevenlabs-volume', 'Volume'),
       slider('elevenlabs-speed', 'Speed'),
       slider('elevenlabs-stability', 'Stability', 'Lower is more expressive'),
       slider('elevenlabs-similarity', 'Similarity', 'How closely it copies the original voice'),

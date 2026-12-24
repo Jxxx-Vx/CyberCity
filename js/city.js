@@ -9,7 +9,7 @@ import { UnrealBloomPass } from '../lib/three/addons/postprocessing/UnrealBloomP
 import { getCurrentWeather, updateWeather } from './weather.js';
 import { isApocalypseActive } from './apocalypse.js';
 import { updateAssistant } from './ai-visual.js';
-import { calmMotion } from './particle-light.js';
+import { calmMotion, DRAG_PIXELS } from './particle-light.js';
 import { createTransition } from './particle-transition.js';
 import { createParticleView } from './particle-view.js';
 import { DEPTH_RANGE } from './stage.js';
@@ -113,7 +113,8 @@ export async function initCity() {
     MIDDLE: THREE.MOUSE.DOLLY,
     RIGHT: THREE.MOUSE.PAN,
   };
-  controls.enabled = false;  // locked by default, toggle with /pan
+  controls.enabled = true;   // toggle with /pan
+  watchDrags(renderer.domElement);
   controls.update();
 
   // Events
@@ -583,13 +584,13 @@ function drawScene(dt) {
   if (!world) { composer.render(); drawParticles(dt); return; }
 
   // A slow drift keeps the view alive. Applied only while drawing, so camera
-  // shake and /pan keep working from the real position.
+  // shake and /pan keep working from the real position. It fades out once the view
+  // has been moved by hand.
   const t = clock.elapsedTime;
   tmpVecC.copy(camera.position);
-  if (!controls.enabled) {
-    camera.position.x += Math.sin(t * 0.11) * 2.6;
-    camera.position.y += Math.sin(t * 0.17 + 1) * 0.7;
-  }
+  drift += ((controls.enabled && roamed ? 0 : 1) - drift) * Math.min(1, dt * 3);
+  camera.position.x += Math.sin(t * 0.11) * 2.6 * drift;
+  camera.position.y += Math.sin(t * 0.17 + 1) * 0.7 * drift;
   world.draw(scene, camera, controls.enabled);
   camera.position.copy(tmpVecC);
   drawParticles(dt);
@@ -611,11 +612,11 @@ export function setParticles(on) {
 function drawParticles(dt) {
   if (!particleView) return;
   if (particleView.gone) { particleView.dispose(); particleView = null; return; }
-  // Clicks strike lightning, drop meteors or move the camera in these
-  const clicks = !controls.enabled && getCurrentWeather().precipitation !== 'heavy-rain' && !isApocalypseActive();
-  if (sceneName.startsWith('particle_')) particleView.draw(dt, { scene: 'particles', clicks });
-  else if (world) particleView.draw(dt, { scene: sceneName, depth: world.depth, ...DEPTH_RANGE, clicks });
-  else particleView.draw(dt, { scene: 'city', depth: composer.renderTarget2.depthTexture, near: camera.near, far: camera.far, clicks });
+  // Clicks strike lightning or drop meteors in these
+  const clicks = getCurrentWeather().precipitation !== 'heavy-rain' && !isApocalypseActive();
+  if (sceneName.startsWith('particle_')) particleView.draw(dt, { scene: 'particles', clicks, drags: controls.enabled });
+  else if (world) particleView.draw(dt, { scene: sceneName, depth: world.depth, ...DEPTH_RANGE, clicks, drags: controls.enabled });
+  else particleView.draw(dt, { scene: 'city', depth: composer.renderTarget2.depthTexture, near: camera.near, far: camera.far, clicks, drags: controls.enabled });
 }
 
 // ─── Other scenes ────────────────────────────────────────────────────────────
@@ -761,6 +762,8 @@ function updateFraming() {
 
 function setView({ position, target, fov, lookUp = false, subject: main = null }) {
   subject = main;
+  roamed = false;
+  drift = 1;
   reframe({ glide: false });
   controls.maxPolarAngle = lookUp ? Math.PI * 0.8 : MAX_TILT;
   camera.position.copy(position);
@@ -782,6 +785,24 @@ function onResize() {
 
 export function getSceneRefs() {
   return { renderer, scene, camera, composer, bloomPass, materials, spotlights, pointLights, controls, dirLight, ambientLight, cityBuildings: world ? world.buildings : cityBuildings };
+}
+
+// ─── Moving the camera by hand (/pan) ────────────────────────────────────────
+
+let roamed = false;     // moved by hand since this view opened
+let drift = 1;          // how much of the slow drift is applied
+
+// The browser also sends a click when a drag ends. Marking it as handled keeps it
+// from striking lightning or dropping a meteor.
+function watchDrags(canvas) {
+  let from = null, dragged = false;
+  canvas.addEventListener('pointerdown', (e) => { from = { x: e.clientX, y: e.clientY }; dragged = false; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!controls.enabled || !from || !e.buttons || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= DRAG_PIXELS) return;
+    dragged = roamed = true;
+  });
+  canvas.addEventListener('wheel', () => { if (controls.enabled) roamed = true; }, { passive: true });
+  canvas.addEventListener('click', (e) => { if (dragged) e.preventDefault(); }, { capture: true });
 }
 
 export function togglePan() {

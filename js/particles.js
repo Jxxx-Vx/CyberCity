@@ -164,7 +164,7 @@ export async function createParticles(renderer, name) {
     const k = THREE.MathUtils.smoothstep(own.uMorph.value, 0, 1), a = PLACES[from].at, b = PLACES[shape].at;
     own.uPlace.value.set(...a.slice(0, 2).map((v, i) => v + (b[i] - v) * k), 0, a[2] + (b[2] - a[2]) * k);
 
-    const { click } = pointer.update(step, { clicks: precipitation !== 'heavy-rain' }), { now } = pointer, here = pointer.here;
+    const { click } = pointer.update(step, { clicks: precipitation !== 'heavy-rain', drags: panning }), { now } = pointer, here = pointer.here;
     clicked = here ? click : null;
     lookX += ((here && !calm ? now.x * 2 - 1 : 0) - lookX) * ease(3);
     lookY += ((here && !calm ? 1 - now.y * 2 : 0) - lookY) * ease(3);
@@ -178,7 +178,9 @@ export async function createParticles(renderer, name) {
     if (clock - lastPush > 0.045) { const last = pushes.pop().copy(pushes[0]); last.z *= 0.6; pushes.splice(1, 0, last); lastPush = clock; }
   }
 
-  function draw(scene, camera) {
+  let panning = false;
+  function draw(scene, camera, roaming) {
+    panning = roaming;
     const { autoClear } = renderer, { background } = scene;
     renderer.autoClear = false;
     camera.updateMatrixWorld();

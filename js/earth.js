@@ -123,7 +123,7 @@ export async function createEarth(renderer) {
     if (e && e.pointerId !== drag.pointer) return;
     drag.pointer = null;
     if (performance.now() - drag.moved > 80) drag.across = drag.up = 0;       // held still before letting go
-    canvas.style.cursor = roaming ? 'grab' : '';
+    canvas.style.cursor = '';
   }
   const listeners = {
     pointerdown(e) {

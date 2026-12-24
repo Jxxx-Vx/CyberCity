@@ -175,15 +175,17 @@ export function createRipples(renderer, screen) {
 // ─── Cursor ─────────────────────────────────────────────────────────────────
 
 // Where the cursor is and was, from 0 to 1 across and up the page
+export const DRAG_PIXELS = 5;   // moving further than this with the button down is a drag, not a click
+
 export function createPointer(canvas) {
   const at = new THREE.Vector2(9, 9), now = new THREE.Vector2(9, 9), before = new THREE.Vector2(9, 9), speed = new THREE.Vector2(), moved = new THREE.Vector2();
-  let seen = false, here = false, held = 0, down = false, click = null, still = 0;
+  let seen = false, here = false, held = 0, down = false, click = null, still = 0, drags = false, dragged = false, startX = 0, startY = 0;
   const place = (e) => { at.set(e.clientX / window.innerWidth, 1 - e.clientY / window.innerHeight); here = true; still = 0; };
   const listeners = [
-    [window, 'pointermove', place],
+    [window, 'pointermove', (e) => { place(e); if (down && Math.hypot(e.clientX - startX, e.clientY - startY) > DRAG_PIXELS) dragged = true; }],
     [document.documentElement, 'pointerleave', () => { here = false; }],
-    [canvas, 'pointerdown', (e) => { if (e.button > 0) return; place(e); down = true; click = at.clone(); }],
-    [window, 'pointerup', () => { down = false; }],
+    [canvas, 'pointerdown', (e) => { if (e.button > 0) return; place(e); down = true; dragged = false; startX = e.clientX; startY = e.clientY; if (!drags) click = at.clone(); }],
+    [window, 'pointerup', () => { if (down && drags && !dragged) click = at.clone(); down = false; }],
     [window, 'pointercancel', () => { down = false; }],
   ];
   for (const [on, type, listen] of listeners) on.addEventListener(type, listen, { passive: true });
@@ -191,13 +193,15 @@ export function createPointer(canvas) {
     now, before, speed,
     get here() { return here && seen; },
     get still() { return still; },
-    // Clicks are left out where they already do something else
-    update(dt, { clicks = true } = {}) {
+    // Clicks are left out where they already do something else. Where dragging moves
+    // the camera, a click counts once it is let go without having moved.
+    update(dt, { clicks = true, drags: camera = false } = {}) {
+      drags = camera;
       before.copy(now);
       if (here) { now.copy(at); if (!seen) { before.copy(at); seen = true; } }
       still += dt;
       if (dt > 0) speed.lerp(moved.subVectors(now, before).divideScalar(dt), 1 - Math.exp(-dt * 18));
-      held = down && clicks ? held + dt : 0;
+      held = down && clicks && !(drags && dragged) ? held + dt : 0;
       const clicked = clicks ? click : null;
       click = null;
       return { click: clicked, held };

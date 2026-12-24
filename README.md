@@ -68,9 +68,9 @@ Switch with `/scene <name>`, or ask the assistant: "take me to Tokyo", "go to sp
 - **City** (the default): 400+ procedurally placed buildings with neon bloom, sweeping spotlights and patrolling drones. The models and textures come from Jeff Beene's [SynthCity](https://github.com/jeffbeene/synthcity).
 - **Forest:** a river below a waterfall, with sun shafts, reflective water, mist, and trees that sway in the wind. It opens at night, with moonlight and fireflies.
 - **Tokyo:** neon signs, paper lanterns, an izakaya and a ramen counter, mirrored in the wet street. Trains pass, people walk by with umbrellas and holographic koi swim overhead.
-- **Earth:** the whole planet, slowly turning, with city lights, auroras, the Moon and the Milky Way. Type `/pan`, then drag to spin it and scroll to zoom. Each visit starts over a different part of the world.
+- **Earth:** the whole planet, slowly turning, with city lights, auroras, the Moon and the Milky Way. Drag to spin it and scroll to zoom. Each visit starts over a different part of the world.
 
-**Camera and time:** `/pan` frees the camera, `/hover` lights up buildings or signs under your cursor, and `/pause` and `/resume` freeze and restart everything.
+**Camera and time:** drag to look around, scroll to zoom and right-drag to move sideways. `/pan` locks and unlocks the camera; it starts unlocked in every new tab. `/hover` lights up buildings or signs under your cursor, and `/pause` and `/resume` freeze and restart everything.
 
 ### Moving between scenes
 
@@ -295,7 +295,7 @@ The ⚙ gear opens these sections:
 | **Visual** | Bloom, grain, exposure, fog distance, building glow, FPS cap (lower it to save battery) |
 | **AI / Chat** | Groq on/off, API key, web search |
 | **Personality** | Pick, create, edit and delete assistant personalities |
-| **Voice** | ElevenLabs key, saved voices, model and tuning; fallback browser voice, speed, pitch and volume |
+| **Voice** | ElevenLabs key, saved voices, model, volume and tuning; fallback browser voice, speed, pitch and volume |
 | **Spotify** | Your Spotify app Client ID |
 | **Visualizer** | Audio source, style, color, 3D beams, sensitivity, smoothing, height |
 
@@ -392,7 +392,7 @@ The avatar button in the top-left shows your Google profile. Its OAuth client is
 | Choppy or slow city | Lower **FPS Cap** and **Bloom** in **Settings → Visual**. Make sure hardware acceleration is on in `chrome://settings/system`. |
 | The assistant doesn't answer | The chat window shows the reason under your message, with a **Try again** button. Usually the Groq key is wrong, **Groq Chat** is off, or you've reached the free limit. |
 | Voice assistant doesn't hear you | Allow microphone access for the page (click the icon in the address bar). Speech recognition needs an internet connection. |
-| Robotic voice | Your ElevenLabs key is missing, wrong or out of credits, so NeoTab is using the browser voice. |
+| Robotic voice | Your ElevenLabs key is missing, wrong or out of credits, so NeoTab is using the browser voice. The voice panel in the chat window shows the reason. |
 | Spotify won't connect | The Redirect URI must exactly match `https://<your-extension-id>.chromiumapp.org/`, including the trailing slash. |
 | Visualizer bars too low or always maxed out | The visualizer adjusts to your volume automatically. If it still looks off, change **Sensitivity** in **Settings → Visualizer**. |
 | Native visualizer doesn't start | Re-check `allowed_origins` in `native-host/com.neotab.audio.json`, then restart Chrome. Use **Screen Share (Fallback)** in the meantime. |

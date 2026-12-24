@@ -54,7 +54,8 @@ const SETTINGS = [
   { id: 'elevenlabs-stability',  label: 'EL Stability',  min: 0, max: 1, step: 0.05, default: 0.6, group: 'voice' },
   { id: 'elevenlabs-similarity', label: 'EL Similarity', min: 0, max: 1, step: 0.05, default: 0.6, group: 'voice' },
   { id: 'elevenlabs-style',     label: 'EL Style',      min: 0, max: 1, step: 0.05, default: 0.4, group: 'voice' },
-  { id: 'elevenlabs-speed',     label: 'EL Speed',      min: 0.5, max: 2, step: 0.05, default: 0.75, group: 'voice' },
+  { id: 'elevenlabs-speed',     label: 'EL Speed',      min: 0.7, max: 1.2, step: 0.05, default: 0.75, group: 'voice' }, // all ElevenLabs accepts
+  { id: 'elevenlabs-volume',    label: 'EL Volume',     min: 0, max: 1, step: 0.05, default: 1, group: 'voice' },
   { id: 'fallback-voice', label: 'Fallback Voice', type: 'select', default: 'Google US English', group: 'voice',
     getOptions() {
       const voices = window.speechSynthesis?.getVoices() || [];
@@ -161,7 +162,7 @@ export function initSettings() {
     content.className = 'settings-section-content';
 
     for (const s of groupSettings) {
-      const val = saved[s.id] !== undefined ? saved[s.id] : s.default;
+      const val = savedValue(s, saved);
       const row = document.createElement('div');
       row.className = 'setting-row';
 
@@ -690,5 +691,11 @@ export function describeSetting(id) {
 export function getSetting(id) {
   const saved = loadSaved();
   const def = SETTINGS.find(s => s.id === id);
-  return saved[id] !== undefined ? saved[id] : (def ? def.default : '');
+  return def ? savedValue(def, saved) : saved[id] ?? '';
+}
+
+// A slider's range can be narrower than when its value was saved
+function savedValue(setting, saved) {
+  const val = saved[setting.id] !== undefined ? saved[setting.id] : setting.default;
+  return typeof val === 'number' && setting.max !== undefined ? Math.min(setting.max, Math.max(setting.min, val)) : val;
 }

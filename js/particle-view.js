@@ -289,8 +289,9 @@ export function createParticleView(renderer) {
      * scene        name of a look
      * depth, near, far   the scene's depth buffer, or no depth if it is made of particles itself
      * clicks       whether clicks are free to use
+     * drags        whether dragging moves the camera
      */
-    draw(dt, { scene, depth, near = 1, far = 2, clicks }) {
+    draw(dt, { scene, depth, near = 1, far = 2, clicks, drags }) {
       const step = Math.min(dt, 0.05), ease = (rate) => 1 - Math.exp(-step * rate), wide = window.innerWidth, high = window.innerHeight;
       const { autoClear } = renderer, colors = LOOKS[scene];
       renderer.autoClear = false;
@@ -303,7 +304,7 @@ export function createParticleView(renderer) {
       shared.uA.value.set(...colors.a); shared.uB.value.set(...colors.b); shared.uC.value.set(...colors.c); shared.uWet.value.set(...colors.wet);
       shared.uDepth.value = depth ?? null; shared.uNear.value = near; shared.uFar.value = far;
 
-      const { click, held } = pointer.update(step, { clicks }), here = pointer.here && on, { now, before, speed } = pointer, aspect = shared.uAspect.value;
+      const { click, held } = pointer.update(step, { clicks, drags }), here = pointer.here && on, { now, before, speed } = pointer, aspect = shared.uAspect.value;
       hold += ((held > 0.18 ? 1 : 0) - hold) * ease(7);
       ring += ((here ? 1 : 0) - ring) * ease(8);
 
